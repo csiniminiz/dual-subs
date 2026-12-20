@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dual Subtitles – extension end-to-end test</title>
+  <link rel="stylesheet" href="../extension/content.css">
+  <link rel="stylesheet" href="test.css">
+</head>
+<body>
+  <div class="page">
+    <header class="intro">
+      <p class="eyebrow">End-to-end test</p>
+      <h1>Dual Subtitles <span>test page</span></h1>
+      <p>
+        This page does <strong>not</strong> include the engine directly. Load the Firefox add-on,
+        press <strong>Start translator</strong> in the toolbar popup, then open this page. The
+        extension should hide the native track and draw the overlay. The Python server can run with
+        <code>--provider mock</code> for this test.
+      </p>
+    </header>
+
+    <section class="player-shell">
+      <div class="player">
+        <video id="video" poster="poster.svg" muted playsinline preload="auto"></video>
+        <div id="dom-caption" class="demo-caption" hidden></div>
+        <shadow-captions id="shadow-host" hidden></shadow-captions>
+      </div>
+      <div class="controls">
+        <button id="btn-de" class="active" type="button">Deutsch → English</button>
+        <button id="btn-en" type="button">English → Deutsch</button>
+        <button id="btn-off" type="button">Captions off</button>
+        <button id="btn-dom" type="button">DOM captions</button>
+        <button id="btn-shadow" type="button">Shadow DOM captions</button>
+        <span class="spacer"></span>
+        <button id="btn-play" type="button">Pause</button>
+      </div>
+    </section>
+
+    <section class="grid">
+      <div class="card">
+        <h2>Manual picker</h2>
+        <p>
+          Use the toolbar popup's <strong>Pick subtitle box</strong> button, then click the bar below.
+        </p>
+        <div id="manual-demo" class="manual-demo" hidden>
+          Guten Abend. Was möchtest du trinken?
+        </div>
+        <div class="row">
+          <button id="btn-manual" type="button">Show manual-picker bar</button>
+          <button id="btn-pick" type="button">Picker message (works on the harness page only)</button>
+          <button id="btn-clear-pick" type="button">Clear saved box</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Expected</h2>
+        <p>
+          German track: the original German appears above, English below. English track: the
+          reverse. The overlay should stay inside the video in fullscreen and disappear when
+          captions are turned off.
+        </p>
+        <p>
+          The state panel on this page is intentionally inert; it belongs to the other test page.
+        </p>
+      </div>
+    </section>
+  </div>
+
+  <script src="test.js"></script>
+</body>
+</html>

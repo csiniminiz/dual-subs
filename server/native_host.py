@@ -1,0 +1,324 @@
+#!/usr/bin/env python3
+"""
+Firefox native-messaging helper for Dual Subtitles.
+
+Firefox extensions cannot spawn processes, so this tiny stdlib-only host receives
+start/stop/status requests from the extension, launches server/server.py
+detached, and stops it again when the toolbar button is switched off.
+
+Protocol: 4-byte little-endian length + UTF-8 JSON, one request and one response.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import signal
+import socket
+import struct
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+from typing import Any, Dict, Optional
+
+HOST_NAME = "dual_subs_translator"
+BASE = Path(__file__).resolve().parent
+SERVER = BASE / "server.py"
+PID_FILE = BASE / "server.pid"
+LOG_FILE = BASE / "server.log"
+
+
+def read_message() -> Optional[Dict[str, Any]]:
+    header = sys.stdin.buffer.read(4)
+    if len(header) < 4:
+        return None
+    length = struct.unpack("<I", header)[0]
+    if length <= 0 or length > 1_000_000:
+        return None
+    payload = sys.stdin.buffer.read(length)
+    if len(payload) < length:
+        return None
+    return json.loads(payload.decode("utf-8"))
+
+
+def send_message(payload: Dict[str, Any]) -> None:
+    data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    sys.stdout.buffer.write(struct.pack("<I", len(data)))
+    sys.stdout.buffer.write(data)
+    sys.stdout.buffer.flush()
+
+
+def server_python() -> str:
+    candidates = [
+        BASE / ".venv" / "bin" / "python",
+        BASE / ".venv" / "Scripts" / "python.exe",
+    ]
+    for candidate in candidates:
+        if candidate.exists():
+            return str(candidate)
+    return sys.executable or "python3"
+
+
+def read_pid() -> Optional[int]:
+    try:
+        return int(PID_FILE.read_text(encoding="utf-8").strip())
+    except Exception:
+        return None
+
+
+def remove_pid() -> None:
+    try:
+        PID_FILE.unlink()
+    except Exception:
+        pass
+
+
+def pid_alive(pid: int) -> bool:
+    if pid <= 0:
+        return False
+    if os.name == "nt":
+        # On Windows os.kill(pid, 0) would terminate the process instead of
+        # checking it, so ask tasklist.
+        try:
+            output = subprocess.check_output(
+                ["tasklist", "/FI", f"PID eq {pid}", "/NH"], text=True, timeout=3, stderr=subprocess.DEVNULL
+            )
+        except Exception:
+            return False
+        return str(pid) in output
+    try:
+        os.kill(pid, 0)
+    except OSError:
+        return False
+    return True
+
+
+def looks_like_our_server(pid: int) -> bool:
+    """Avoid killing an unrelated process if the PID file is stale."""
+    if os.name == "nt":
+        return True
+    try:
+        output = subprocess.check_output(
+            ["ps", "-p", str(pid), "-o", "command="],
+            text=True,
+            timeout=3,
+            stderr=subprocess.DEVNULL,
+        )
+    except Exception:
+        return True
+    command = output.strip()
+    return str(SERVER) in command or ("server.py" in command and "DualSubtitles" in command)
+
+
+def port_open(port: int) -> bool:
+    try:
+        with socket.create_connection(("127.0.0.1", port), timeout=0.35):
+            return True
+    except OSError:
+        return False
+
+
+def health(port: int) -> Optional[Dict[str, Any]]:
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=4) as response:
+            return json.loads(response.read().decode("utf-8"))
+    except Exception:
+        return None
+
+
+def log_tail(lines: int = 8) -> str:
+    try:
+        content = LOG_FILE.read_text(encoding="utf-8", errors="replace").splitlines()
+        return "\n".join(content[-lines:])
+    except Exception:
+        return ""
+
+
+def start_server(port: int) -> Dict[str, Any]:
+    existing = health(port)
+    if existing is not None:
+        return {
+            "ok": True,
+            "state": "running",
+            "already": True,
+            "port": port,
+            "pid": read_pid(),
+            "provider": existing.get("provider", ""),
+            "model": existing.get("model", ""),
+            "providerError": existing.get("error", ""),
+        }
+
+    if port_open(port):
+        return {
+            "ok": False,
+            "state": "error",
+            "error": f"Port {port} is already in use by another program.",
+        }
+
+    LOG_FILE.parent.mkdir(parents=True, exist_ok=True)
+    log = open(LOG_FILE, "ab", buffering=0)
+    command = [server_python(), str(SERVER), "--port", str(port)]
+    kwargs: Dict[str, Any] = {
+        "cwd": str(BASE),
+        "stdin": subprocess.DEVNULL,
+        "stdout": log,
+        "stderr": subprocess.STDOUT,
+        "close_fds": True,
+    }
+    if os.name == "nt":
+        kwargs["creationflags"] = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
+    else:
+        kwargs["start_new_session"] = True
+
+    try:
+        process = subprocess.Popen(command, **kwargs)
+    except Exception as exc:
+        log.close()
+        return {"ok": False, "state": "error", "error": f"Could not start translator: {exc}"}
+    finally:
+        try:
+            log.close()
+        except Exception:
+            pass
+
+    deadline = time.monotonic() + 18.0
+    while time.monotonic() < deadline:
+        if process.poll() is not None:
+            return {
+                "ok": False,
+                "state": "error",
+                "error": "Translator exited during startup.",
+                "log": log_tail(),
+            }
+        if port_open(port):
+            break
+        time.sleep(0.2)
+    else:
+        return {
+            "ok": True,
+            "state": "starting",
+            "port": port,
+            "pid": process.pid,
+            "warning": "The translator is still starting. Press Refresh in a moment.",
+        }
+
+    data = health(port)
+    pid = read_pid() or process.pid
+    if data is None:
+        return {
+            "ok": True,
+            "state": "starting",
+            "port": port,
+            "pid": pid,
+            "warning": "The local port is open but the health check is not ready yet.",
+            "log": log_tail(),
+        }
+
+    return {
+        "ok": True,
+        "state": "running",
+        "port": port,
+        "pid": pid,
+        "provider": data.get("provider", ""),
+        "model": data.get("model", ""),
+        "providerError": data.get("error", ""),
+        "note": data.get("note", ""),
+    }
+
+
+def stop_server() -> Dict[str, Any]:
+    pid = read_pid()
+    if pid is None:
+        return {"ok": True, "state": "dormant", "already": True}
+
+    if not pid_alive(pid):
+        remove_pid()
+        return {"ok": True, "state": "dormant", "already": True}
+
+    if not looks_like_our_server(pid):
+        remove_pid()
+        return {
+            "ok": False,
+            "state": "error",
+            "error": "The saved PID does not belong to the Dual Subtitles server; not stopping it.",
+        }
+
+    try:
+        os.kill(pid, signal.SIGTERM)
+    except Exception as exc:
+        return {"ok": False, "state": "error", "error": f"Could not stop translator: {exc}"}
+
+    deadline = time.monotonic() + 5.0
+    while time.monotonic() < deadline:
+        if not pid_alive(pid):
+            remove_pid()
+            return {"ok": True, "state": "dormant"}
+        time.sleep(0.1)
+
+    try:
+        os.kill(pid, signal.SIGKILL)
+    except Exception:
+        pass
+    time.sleep(0.2)
+    remove_pid()
+    return {"ok": True, "state": "dormant", "forced": True}
+
+
+def status(port: int) -> Dict[str, Any]:
+    data = health(port)
+    pid = read_pid()
+    if data is not None:
+        return {
+            "ok": True,
+            "state": "running",
+            "port": port,
+            "pid": pid,
+            "provider": data.get("provider", ""),
+            "model": data.get("model", ""),
+            "providerError": data.get("error", ""),
+            "note": data.get("note", ""),
+        }
+    if pid is not None and pid_alive(pid):
+        return {"ok": True, "state": "starting", "port": port, "pid": pid}
+    if pid is not None:
+        remove_pid()
+    return {"ok": True, "state": "dormant", "port": port}
+
+
+def dispatch(message: Dict[str, Any]) -> Dict[str, Any]:
+    command = str(message.get("command") or "status").lower()
+    try:
+        port = int(message.get("port") or 8766)
+    except (TypeError, ValueError):
+        port = 8766
+    if port < 1 or port > 65535:
+        port = 8766
+
+    if command == "start":
+        return start_server(port)
+    if command == "stop":
+        return stop_server()
+    if command == "status":
+        return status(port)
+    return {"ok": False, "state": "error", "error": f"Unknown command: {command}"}
+
+
+def main() -> int:
+    try:
+        message = read_message()
+        if message is None:
+            return 0
+        send_message(dispatch(message))
+    except Exception as exc:
+        try:
+            send_message({"ok": False, "state": "error", "error": str(exc)})
+        except Exception:
+            pass
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

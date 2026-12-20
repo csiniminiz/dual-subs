@@ -1,0 +1,19 @@
+/* Only ever apply this class to a caption element/container, never to body or
+ * html. `opacity` hides the site's own captions while keeping the element in
+ * the DOM so the site continues to update it. */
+.dualsubs-native-hidden {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+/* RTL+ uses Shaka Player. Hide its text layers as soon as the extension is
+ * active, so the player cannot paint one frame of native captions before the
+ * content script has read the current cue. */
+html.dualsubs-active .shaka-text-container,
+html.dualsubs-active [class*="shaka-text" i],
+html.dualsubs-active .bmpui-ui-subtitle-label,
+html.dualsubs-active .vjs-text-track-display,
+html.dualsubs-active .jw-text-track-display {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}

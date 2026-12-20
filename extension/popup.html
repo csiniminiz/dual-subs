@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dual Subs</title>
+  <link rel="stylesheet" href="theme.css">
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body class="popup">
+  <header class="header">
+    <img class="logo" src="icons/icon48.png" width="40" height="40" alt="">
+    <div class="brand">
+      <h1 class="wordmark"><b>Dual</b>Subs</h1>
+      <p class="tagline">two languages · one screen</p>
+    </div>
+    <a class="help-link" href="welcome.html" target="_blank" rel="noopener" title="Open the setup guide and help">Help</a>
+  </header>
+
+  <main>
+    <!-- Step 1 ------------------------------------------------------------>
+    <section class="card step" aria-labelledby="step1-title">
+      <h2 id="step1-title"><span class="num" aria-hidden="true">1</span> Switch it on</h2>
+
+      <div class="status" aria-live="polite">
+        <span id="status-dot" class="dot idle" aria-hidden="true"></span>
+        <div class="status-text">
+          <strong id="status-title">Checking…</strong>
+          <span id="status-detail"></span>
+        </div>
+      </div>
+
+      <button id="translator-toggle" class="glossy big" type="button">Start</button>
+
+      <div id="setup-needed" class="callout" hidden>
+        <p id="setup-text">Dual Subs needs a one-time setup on this computer before it can translate.</p>
+        <a class="glossy small secondary" href="welcome.html#setup" target="_blank" rel="noopener">Show me how</a>
+      </div>
+    </section>
+
+    <!-- Step 2 ------------------------------------------------------------>
+    <section class="card step" aria-labelledby="step2-title">
+      <h2 id="step2-title"><span class="num" aria-hidden="true">2</span> Pick your two languages</h2>
+
+      <div class="pair">
+        <label class="lang-field">
+          <span class="sr-only">First language</span>
+          <select id="lang-a"></select>
+        </label>
+        <button id="swap" class="swap" type="button" title="Swap the two languages" aria-label="Swap the two languages">⇄</button>
+        <label class="lang-field">
+          <span class="sr-only">Second language</span>
+          <select id="lang-b"></select>
+        </label>
+      </div>
+      <p class="hint">Subtitles in one language are translated into the other.</p>
+
+      <p class="label" id="source-label">The video's subtitles are in…</p>
+      <div class="segmented three" role="radiogroup" aria-labelledby="source-label">
+        <button type="button" role="radio" data-source="auto">Not sure</button>
+        <button type="button" role="radio" data-source="a" id="source-a">Deutsch</button>
+        <button type="button" role="radio" data-source="b" id="source-b">English</button>
+      </div>
+      <p class="hint">"Not sure" lets Dual Subs work it out line by line.</p>
+
+      <div id="pack-box" class="pack" hidden>
+        <span id="pack-icon" class="pack-icon" aria-hidden="true">○</span>
+        <span id="pack-text" class="pack-text"></span>
+        <button id="pack-download" class="glossy small" type="button" hidden>Download</button>
+      </div>
+    </section>
+
+    <!-- Step 3 ------------------------------------------------------------>
+    <section class="card step" aria-labelledby="step3-title">
+      <h2 id="step3-title"><span class="num" aria-hidden="true">3</span> Play a video</h2>
+      <p class="body">Turn on subtitles in the video player as usual. Both languages appear over the video.</p>
+      <div class="not-showing">
+        <p class="label">Subtitles not showing up?</p>
+        <div class="button-row">
+          <button id="pick" class="glossy small secondary" type="button">Point at the subtitles</button>
+          <button id="clear-pick" class="text-button" type="button" title="Forget the subtitle box you pointed at on this site">Undo for this site</button>
+        </div>
+        <p id="pick-message" class="hint" role="status"></p>
+      </div>
+    </section>
+
+    <!-- Look & feel -------------------------------------------------------->
+    <details class="card fold">
+      <summary><span aria-hidden="true">🫧</span> Look &amp; feel</summary>
+
+      <div class="preview" id="preview" aria-hidden="true">
+        <div class="preview-stack" id="preview-stack">
+          <div class="preview-original" id="preview-original">Hallo, wie geht's?</div>
+          <div class="preview-translation" id="preview-translation">Hi, how are you?</div>
+        </div>
+      </div>
+
+      <p class="label">Color style</p>
+      <div class="swatches" role="group" aria-label="Color style">
+        <button type="button" class="swatch" data-preset="classic" title="Classic: white and yellow"><span style="--a:#ffffff;--b:#ffe082"></span>Classic</button>
+        <button type="button" class="swatch" data-preset="aqua" title="Aqua: white and sky blue"><span style="--a:#ffffff;--b:#7fdcff"></span>Aqua</button>
+        <button type="button" class="swatch" data-preset="lime" title="Lime: white and lime green"><span style="--a:#ffffff;--b:#b8f27a"></span>Lime</button>
+        <button type="button" class="swatch" data-preset="pearl" title="Pearl: ice blue and white"><span style="--a:#cfeaff;--b:#ffffff"></span>Pearl</button>
+      </div>
+
+      <div class="color-row">
+        <label class="color-field">
+          <input id="source-color" type="color" value="#ffffff">
+          <span>Original</span>
+        </label>
+        <label class="color-field">
+          <input id="translation-color" type="color" value="#ffe082">
+          <span>Translation</span>
+        </label>
+      </div>
+
+      <div class="slider-field">
+        <div class="row-between"><label for="font-size">Text size</label><output id="font-value" for="font-size">28 px</output></div>
+        <input id="font-size" class="range" type="range" min="16" max="44" step="1">
+      </div>
+
+      <div class="slider-field">
+        <div class="row-between"><label for="background-opacity">Dark box behind text</label><output id="background-value" for="background-opacity">None</output></div>
+        <input id="background-opacity" class="range" type="range" min="0" max="100" step="5" value="0">
+      </div>
+
+      <p class="label" id="order-label">Which line goes on top?</p>
+      <div class="segmented two" role="radiogroup" aria-labelledby="order-label">
+        <button type="button" role="radio" data-order="source-top">Original</button>
+        <button type="button" role="radio" data-order="translation-top">Translation</button>
+      </div>
+
+      <label class="toggle-row">
+        <span>
+          <strong>Hide the player's own subtitles</strong>
+          <small>So you don't see the same line twice.</small>
+        </span>
+        <input id="hide-native" type="checkbox" class="toggle">
+      </label>
+
+      <label class="toggle-row">
+        <span>
+          <strong>Show both lines at the same moment</strong>
+          <small>Waits a split second for the translation.</small>
+        </span>
+        <input id="sync-reveal" type="checkbox" class="toggle" checked>
+      </label>
+    </details>
+
+    <!-- Troubleshooting ----------------------------------------------------->
+    <details class="card fold">
+      <summary><span aria-hidden="true">🔧</span> Troubleshooting</summary>
+
+      <p class="body">If a video sits inside an embedded player, this check shows which part of the page has the video and the subtitles.</p>
+      <button id="check-frames" class="glossy small secondary full" type="button">Check this page</button>
+      <div id="frame-results" class="frame-results"></div>
+
+      <label class="field">
+        <span>Translator address <small>(only change this if you changed the port)</small></span>
+        <input id="server-url" type="url" spellcheck="false" placeholder="http://127.0.0.1:8766">
+      </label>
+      <p id="site" class="hint">This site: —</p>
+      <p class="hint">Only addresses on this computer are allowed. Subtitle text never leaves your computer.</p>
+    </details>
+  </main>
+
+  <footer class="footer">
+    <span>Shortcut: <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>D</kbd></span>
+    <span id="version">v0.4.0</span>
+  </footer>
+
+  <script src="common.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

@@ -1,0 +1,157 @@
+/* Welcome / help page layout. Colors and buttons come from theme.css. */
+
+body { font-size: 15px; }
+
+.page {
+  display: grid;
+  gap: 16px;
+  width: min(820px, calc(100% - 32px));
+  margin: 28px auto 40px;
+}
+
+.card { padding: 20px 24px; }
+.card h2 { margin: 0 0 10px; font-size: 20px; color: var(--accent); }
+.card p { margin: 0 0 10px; }
+
+.hero {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 20px;
+  align-items: center;
+  background:
+    radial-gradient(circle at 93% 18%, rgba(255, 255, 255, .8) 0 4px, rgba(255, 255, 255, .25) 5px 40px, transparent 41px),
+    radial-gradient(circle at 97% 88%, rgba(255, 255, 255, .6) 0 3px, rgba(255, 255, 255, .18) 4px 18px, transparent 19px),
+    linear-gradient(180deg, rgba(255, 255, 255, .55), rgba(255, 255, 255, 0) 38%),
+    var(--card);
+}
+.hero img { filter: drop-shadow(0 4px 6px rgba(0, 90, 150, .35)); }
+.wordmark.big { font-size: 54px; }
+.lead { font-size: 16.5px; }
+.private {
+  display: inline-block;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  font-size: 14px;
+}
+
+.checks { display: grid; gap: 8px; margin: 0 0 12px; padding: 0; list-style: none; }
+.checks li { display: flex; gap: 10px; align-items: flex-start; }
+.mark {
+  display: inline-grid;
+  place-items: center;
+  width: 24px; height: 24px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: var(--idle);
+  color: #fff;
+  font-weight: 800;
+  font-size: 13px;
+}
+.checks li.ok .mark { background: var(--ok); }
+.checks li.bad .mark { background: var(--bad); }
+.checks li.warn .mark { background: var(--warn); }
+
+.tabs {
+  display: inline-flex;
+  gap: 4px;
+  margin: 6px 0 12px;
+  padding: 4px;
+  border: 1px solid var(--field-edge);
+  border-radius: 999px;
+  background: var(--field);
+}
+.tabs button {
+  padding: 6px 16px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font: 700 14px/1.1 var(--body-font);
+  cursor: pointer;
+}
+.tabs button[aria-selected="true"] {
+  background: var(--gloss), linear-gradient(180deg, #2fb0ee 0%, #0a7cc4 52%, #06609e 53%, #0a86c8 100%);
+  color: #fff;
+  text-shadow: 0 1px 2px rgba(0, 40, 80, .6);
+}
+
+.steps { display: grid; gap: 12px; margin: 0; padding-left: 0; list-style: none; counter-reset: step; }
+.steps > li {
+  position: relative;
+  padding: 12px 14px 12px 50px;
+  border: 1px solid var(--card-line);
+  background: rgba(255, 255, 255, .35);
+  border-radius: 14px;
+  counter-increment: step;
+}
+.steps > li::before {
+  content: counter(step);
+  position: absolute;
+  left: 12px; top: 11px;
+  display: grid;
+  place-items: center;
+  width: 26px; height: 26px;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 50% 25%, rgba(255, 255, 255, .9) 0 3px, rgba(255, 255, 255, 0) 8px),
+    radial-gradient(circle at 50% 100%, #8fe3ff, #0a7cc4 70%);
+  color: #fff;
+  font-weight: 700;
+  text-shadow: 0 1px 1px rgba(0, 40, 80, .6);
+}
+@media (prefers-color-scheme: dark) { .steps > li { background: rgba(255, 255, 255, .05); } }
+.tip {
+  margin-top: 8px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--accent2-soft);
+  font-size: 14px;
+}
+
+code {
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--accent-soft);
+  font: 600 13.5px/1.4 ui-monospace, Menlo, monospace;
+  overflow-wrap: anywhere;
+}
+
+.howto { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.how {
+  padding: 14px;
+  border: 1px solid var(--card-line);
+  border-radius: 14px;
+  background: var(--accent-soft);
+  text-align: center;
+}
+.how p { margin: 8px 0 0; }
+.bubble {
+  display: inline-grid;
+  place-items: center;
+  width: 34px; height: 34px;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 50% 25%, rgba(255, 255, 255, .9) 0 4px, rgba(255, 255, 255, 0) 10px),
+    radial-gradient(circle at 50% 100%, #c6f5a0, #3a9e22 70%);
+  color: #fff;
+  font-weight: 700;
+  font-size: 17px;
+  text-shadow: 0 1px 2px rgba(10, 60, 0, .6);
+}
+.keys { margin-top: 14px !important; color: var(--muted); }
+
+.faq details {
+  border-top: 2px solid var(--card-line);
+  padding: 10px 0;
+}
+.faq summary { font-weight: 700; cursor: pointer; }
+.faq summary:hover { color: var(--accent); }
+.faq details p, .faq details ol { margin: 8px 0 0; }
+
+.foot { text-align: center; color: var(--muted); font-size: 13px; }
+
+@media (max-width: 640px) {
+  .hero { grid-template-columns: 1fr; text-align: center; justify-items: center; }
+  .howto { grid-template-columns: 1fr; }
+}

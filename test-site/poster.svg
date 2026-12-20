@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1b2438"/>
+      <stop offset=".55" stop-color="#0d1320"/>
+      <stop offset="1" stop-color="#070a10"/>
+    </linearGradient>
+    <radialGradient id="glow" cx=".5" cy=".38" r=".5">
+      <stop offset="0" stop-color="#ffe082" stop-opacity=".22"/>
+      <stop offset="1" stop-color="#ffe082" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="hill" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#202b40"/>
+      <stop offset="1" stop-color="#0a0e16"/>
+    </linearGradient>
+  </defs>
+  <rect width="1280" height="720" fill="url(#sky)"/>
+  <rect width="1280" height="720" fill="url(#glow)"/>
+  <circle cx="640" cy="280" r="92" fill="#ffe082" opacity=".16"/>
+  <circle cx="640" cy="280" r="42" fill="#ffe082" opacity=".32"/>
+  <path d="M0 545 C210 470 350 520 520 500 C720 476 840 410 1000 454 C1120 486 1210 500 1280 484 L1280 720 L0 720 Z" fill="url(#hill)"/>
+  <path d="M0 605 C180 550 370 600 560 585 C760 570 900 520 1080 560 C1170 580 1235 588 1280 582 L1280 720 L0 720 Z" fill="#070a10" opacity=".92"/>
+  <text x="640" y="660" text-anchor="middle" fill="#7f8ba0" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="18" letter-spacing="5">SILENT DEMO VIDEO</text>
+</svg>

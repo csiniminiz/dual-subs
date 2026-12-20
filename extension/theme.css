@@ -1,0 +1,236 @@
+/* Dual Subs theme: Frutiger Aero (sky, glass, water, gloss, a little green).
+ * Shared by the toolbar panel (popup) and the welcome/help page.
+ * Light mode = bright sky. Dark mode = deep ocean night with aqua glow. */
+
+:root {
+  color-scheme: light;
+  --sky-top: #8fd3ff;
+  --sky-bottom: #e9f8ff;
+  --grass: rgba(120, 214, 90, .35);
+  --card: rgba(255, 255, 255, .62);
+  --card-solid: #f4fbff;
+  --card-edge: rgba(255, 255, 255, .95);
+  --card-line: #a9d8f2;
+  --text: #0d3550;
+  --muted: #3f6a85;
+  --accent: #0a7fc2;
+  --accent-hi: #5cc8ff;
+  --accent-soft: rgba(196, 234, 255, .75);
+  --accent2: #2f9e2f;
+  --accent2-soft: rgba(214, 245, 200, .8);
+  --ok: #138a3e;
+  --warn: #b86400;
+  --bad: #c8283e;
+  --idle: #9db4c4;
+  --focus: #ff9a1f;
+  --shadow: 0 1px 0 rgba(255, 255, 255, .9) inset, 0 6px 18px rgba(20, 90, 140, .18);
+  --field: rgba(255, 255, 255, .8);
+  --field-edge: #9ccfeb;
+  --gloss: linear-gradient(180deg, rgba(255, 255, 255, .85), rgba(255, 255, 255, .12)) center 2px / 88% 48% no-repeat;
+  --title-font: "Segoe UI", "Frutiger", "Myriad Pro", "Helvetica Neue", "Lucida Grande", ui-sans-serif, sans-serif;
+  --body-font: "Segoe UI", "Frutiger", "Lucida Grande", "Helvetica Neue", ui-sans-serif, sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --sky-top: #031a33;
+    --sky-bottom: #0a3d5e;
+    --grass: rgba(60, 170, 90, .22);
+    --card: rgba(14, 52, 82, .6);
+    --card-solid: #0f3555;
+    --card-edge: rgba(140, 215, 255, .35);
+    --card-line: #2a6688;
+    --text: #e6f6ff;
+    --muted: #a7cbe0;
+    --accent: #45c1ff;
+    --accent-hi: #9fe1ff;
+    --accent-soft: rgba(40, 120, 170, .45);
+    --accent2: #8be36b;
+    --accent2-soft: rgba(60, 130, 60, .35);
+    --ok: #6ff0a0;
+    --warn: #ffc066;
+    --bad: #ff8a9a;
+    --idle: #5d7f96;
+    --focus: #ffb347;
+    --shadow: 0 1px 0 rgba(160, 225, 255, .25) inset, 0 8px 22px rgba(0, 0, 0, .4);
+    --field: rgba(5, 30, 50, .6);
+    --field-edge: #2f6f93;
+  }
+}
+
+* { box-sizing: border-box; }
+
+/* Anything with the hidden attribute stays hidden, whatever its display. */
+[hidden] { display: none !important; }
+
+html, body {
+  margin: 0;
+  color: var(--text);
+  font: 13px/1.45 var(--body-font);
+}
+body {
+  min-height: 100vh;
+  /* Sky, soft light, floating bubbles and a hint of green hills: Frutiger Aero */
+  background:
+    radial-gradient(circle at 88% 9%, rgba(255, 255, 255, .9) 0 3px, rgba(255, 255, 255, .25) 4px 15px, transparent 16px),
+    radial-gradient(circle at 12% 30%, rgba(255, 255, 255, .55) 0 2px, rgba(255, 255, 255, .18) 3px 22px, transparent 23px),
+    radial-gradient(circle at 78% 46%, rgba(255, 255, 255, .5) 0 2px, rgba(255, 255, 255, .14) 3px 10px, transparent 11px),
+    radial-gradient(circle at 25% 72%, rgba(255, 255, 255, .45) 0 2px, rgba(255, 255, 255, .14) 3px 13px, transparent 14px),
+    radial-gradient(ellipse 140% 40% at 30% 112%, var(--grass), transparent 60%),
+    radial-gradient(ellipse 80% 50% at 15% 0%, rgba(255, 255, 255, .55), transparent 70%),
+    linear-gradient(180deg, var(--sky-top), var(--sky-bottom));
+}
+
+a { color: var(--accent); }
+
+:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px; height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* Word mark ------------------------------------------------------------- */
+.wordmark {
+  margin: 0;
+  font-family: var(--title-font);
+  font-weight: 300;
+  font-size: 26px;
+  line-height: 1;
+  letter-spacing: -.01em;
+  color: var(--accent);
+  background: linear-gradient(180deg, #1fa3e8 0%, #0a6fb0 55%, #0b8a4a 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 1px 0 rgba(255, 255, 255, .85));
+}
+.wordmark b { font-weight: 700; }
+@media (prefers-color-scheme: dark) {
+  .wordmark {
+    background: linear-gradient(180deg, #d4f2ff 0%, #6fd0ff 55%, #9be87a 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    filter: drop-shadow(0 0 8px rgba(80, 190, 255, .45));
+  }
+}
+
+/* Cards ----------------------------------------------------------------- */
+/* Frosted glass panels with a shiny top edge */
+.card {
+  position: relative;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, .55), rgba(255, 255, 255, 0) 38%),
+    var(--card);
+  border: 1px solid var(--card-edge);
+  border-radius: 16px;
+  box-shadow: var(--shadow);
+  -webkit-backdrop-filter: blur(14px) saturate(1.3);
+  backdrop-filter: blur(14px) saturate(1.3);
+}
+@media (prefers-color-scheme: dark) {
+  .card {
+    background:
+      linear-gradient(180deg, rgba(150, 220, 255, .14), rgba(150, 220, 255, 0) 40%),
+      var(--card);
+  }
+}
+
+/* Glossy buttons (the 2000s "candy" look) ------------------------------- */
+.glossy {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 7px 16px;
+  border: 1px solid rgba(0, 60, 110, .55);
+  border-radius: 999px;
+  background:
+    var(--gloss),
+    radial-gradient(ellipse 70% 45% at 50% 105%, rgba(160, 240, 255, .9), transparent 70%),
+    linear-gradient(180deg, #2fb0ee 0%, #0a7cc4 52%, #06609e 53%, #0a86c8 100%);
+  color: #fff;
+  font: 600 14px/1.1 var(--body-font);
+  text-decoration: none;
+  text-shadow: 0 1px 2px rgba(0, 40, 80, .6);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .6), 0 3px 8px rgba(0, 80, 140, .35);
+  cursor: pointer;
+  transition: transform .08s ease, filter .12s ease;
+}
+.glossy:hover { filter: brightness(1.06) saturate(1.05); }
+.glossy:active { transform: translateY(1px); }
+.glossy:disabled { cursor: default; filter: grayscale(.45) opacity(.75); }
+
+/* "Pearl" button: silver-white glass with dark text */
+.glossy.secondary {
+  border-color: rgba(40, 100, 140, .45);
+  background:
+    var(--gloss),
+    linear-gradient(180deg, #ffffff 0%, #e6f3fb 50%, #cfe5f3 51%, #e9f6ff 100%);
+  color: #0d3550;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, .9);
+  box-shadow: inset 0 1px 0 #fff, 0 2px 6px rgba(0, 70, 120, .2);
+}
+.glossy.green {
+  border-color: rgba(20, 90, 20, .6);
+  background:
+    var(--gloss),
+    radial-gradient(ellipse 70% 45% at 50% 105%, rgba(220, 255, 170, .9), transparent 70%),
+    linear-gradient(180deg, #7ed957 0%, #3a9e22 52%, #2a8414 53%, #45b02a 100%);
+  text-shadow: 0 1px 2px rgba(10, 60, 0, .65);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .6), 0 3px 8px rgba(30, 110, 20, .35);
+}
+.glossy.small { min-height: 28px; padding: 5px 12px; font-size: 12.5px; }
+.glossy.full { display: flex; width: 100%; }
+.fold > .glossy.full { width: calc(100% - 24px); }
+
+.text-button {
+  border: 0;
+  background: none;
+  padding: 4px 2px;
+  color: var(--muted);
+  font: 600 12px/1.2 var(--body-font);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.text-button:hover { color: var(--accent); }
+
+kbd {
+  display: inline-block;
+  padding: 0 5px;
+  border: 1px solid var(--field-edge);
+  border-bottom-width: 2px;
+  border-radius: 6px;
+  background: var(--field);
+  font: 600 11px/1.5 var(--body-font);
+}
+
+/* Status dot ------------------------------------------------------------ */
+.dot {
+  width: 14px; height: 14px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: var(--idle);
+  border: 2px solid rgba(255, 255, 255, .9);
+  box-shadow: 0 0 0 1px var(--field-edge);
+  background-image: radial-gradient(circle at 35% 30%, rgba(255, 255, 255, .85) 0 2px, transparent 4px);
+}
+.dot.ok { background: var(--ok); box-shadow: 0 0 0 1px var(--ok), 0 0 10px var(--ok); }
+.dot.warn { background: var(--warn); box-shadow: 0 0 0 1px var(--warn); animation: blink 1.2s ease-in-out infinite; }
+.dot.bad { background: var(--bad); box-shadow: 0 0 0 1px var(--bad); }
+
+@keyframes blink { 50% { opacity: .45; } }
+
+@media (prefers-reduced-motion: reduce) {
+  * { animation: none !important; transition: none !important; }
+}

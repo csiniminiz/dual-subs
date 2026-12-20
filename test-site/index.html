@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dual Subtitles – local test page</title>
+  <link rel="stylesheet" href="../extension/content.css">
+  <link rel="stylesheet" href="test.css">
+</head>
+<body>
+  <div class="page">
+    <header class="intro">
+      <p class="eyebrow">Firefox extension test</p>
+      <h1>Dual Subtitles <span>test page</span></h1>
+      <p>
+        This page includes the extension engine directly and a fake translation service.
+        Choose a caption track below. The site's own caption text should disappear and the
+        stacked overlay should appear over the video.
+      </p>
+    </header>
+
+    <section class="player-shell">
+      <div class="player" id="player">
+        <video id="video" poster="poster.svg" muted playsinline preload="auto"></video>
+        <div id="dom-caption" class="demo-caption" hidden></div>
+        <shadow-captions id="shadow-host" hidden></shadow-captions>
+      </div>
+
+      <div class="controls">
+        <button id="btn-de" class="active" type="button">Deutsch → English</button>
+        <button id="btn-en" type="button">English → Deutsch</button>
+        <button id="btn-off" type="button">Captions off</button>
+        <button id="btn-dom" type="button">DOM captions</button>
+        <button id="btn-shadow" type="button">Shadow DOM captions</button>
+        <span class="spacer"></span>
+        <button id="btn-play" type="button">Pause</button>
+      </div>
+    </section>
+
+    <section class="grid">
+      <div class="card">
+        <h2>Manual picker</h2>
+        <p>
+          The bar below sits outside the video, so automatic detection ignores it.
+          Press <strong>Pick subtitle box</strong>, then click the bar. The extension should
+          remember it and place the overlay over the video.
+        </p>
+        <div id="manual-demo" class="manual-demo" hidden>
+          Guten Abend. Was möchtest du trinken?
+        </div>
+        <div class="row">
+          <button id="btn-manual" type="button">Show manual-picker bar</button>
+          <button id="btn-pick" type="button">Pick subtitle box</button>
+          <button id="btn-clear-pick" type="button">Clear saved box</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Extension state</h2>
+        <dl id="debug" class="debug">
+          <dt>Status</dt><dd id="dbg-status">starting…</dd>
+          <dt>Source</dt><dd id="dbg-source">—</dd>
+          <dt>Original</dt><dd id="dbg-original">—</dd>
+          <dt>Translation</dt><dd id="dbg-translation">—</dd>
+          <dt>Native hidden</dt><dd id="dbg-hidden">—</dd>
+          <dt>TextTracks hidden</dt><dd id="dbg-tracks">—</dd>
+          <dt>Translator</dt><dd id="dbg-provider">—</dd>
+          <dt>Prefetch</dt><dd id="dbg-prefetch">—</dd>
+        </dl>
+      </div>
+    </section>
+
+    <footer class="footer">
+      <p>
+        The test harness answers <code>dualsubs:translate</code> with canned translations.
+        In the real extension, the background page calls the local Python translator.
+      </p>
+    </footer>
+  </div>
+
+  <script src="../extension/common.js"></script>
+  <script src="harness.js"></script>
+  <script src="../extension/content.js"></script>
+  <script src="test.js"></script>
+</body>
+</html>

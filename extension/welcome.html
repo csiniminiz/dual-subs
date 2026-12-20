@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Welcome to Dual Subs</title>
+  <link rel="stylesheet" href="theme.css">
+  <link rel="stylesheet" href="welcome.css">
+</head>
+<body>
+  <div class="page">
+    <header class="hero card">
+      <img src="icons/icon128.png" width="96" height="96" alt="">
+      <div>
+        <h1 class="wordmark big"><b>Dual</b>Subs</h1>
+        <p class="lead">See subtitles in <strong>two languages at once</strong> while you watch, for example German on top and English underneath. Great for learning a language, or for watching with someone who speaks another one.</p>
+        <p class="private"><span aria-hidden="true">🔒</span> Everything is translated <strong>on your own computer</strong>. No account, no cloud, nothing is sent anywhere.</p>
+      </div>
+    </header>
+
+    <section class="card check" aria-labelledby="check-title">
+      <h2 id="check-title">Is everything ready?</h2>
+      <ul class="checks">
+        <li id="check-addon" class="ok"><span class="mark" aria-hidden="true">✓</span> <span>The Firefox add-on is installed (you're reading this page, so yes!)</span></li>
+        <li id="check-helper"><span class="mark" aria-hidden="true">…</span> <span id="check-helper-text">Checking the helper program on this computer…</span></li>
+      </ul>
+      <button id="recheck" class="glossy small secondary" type="button">Check again</button>
+    </section>
+
+    <section id="setup" class="card" aria-labelledby="setup-title">
+      <h2 id="setup-title"><span aria-hidden="true">💧</span> One-time setup (about 5 minutes)</h2>
+      <p>Dual Subs has two parts: this <strong>add-on</strong> in Firefox, and a small <strong>helper program</strong> that does the translating on your computer. You only install the helper once.</p>
+
+      <div class="tabs" role="tablist" aria-label="Your computer">
+        <button role="tab" id="tab-mac" aria-controls="panel-mac" aria-selected="true" type="button">Mac</button>
+        <button role="tab" id="tab-linux" aria-controls="panel-linux" aria-selected="false" type="button">Linux</button>
+        <button role="tab" id="tab-windows" aria-controls="panel-windows" aria-selected="false" type="button">Windows</button>
+      </div>
+
+      <div id="panel-mac" role="tabpanel" aria-labelledby="tab-mac">
+        <ol class="steps">
+          <li>
+            <strong>Get the files.</strong> On the project's GitHub page, click the green <em>Code</em> button, then <em>Download ZIP</em>. Double-click the downloaded ZIP to unpack it.
+          </li>
+          <li>
+            <strong>Run the installer.</strong> Open the unpacked folder and double-click <code>Install on Mac.command</code>.
+            <div class="tip"><strong>If your Mac says it "can't be opened"</strong> (because it was downloaded from the internet): right-click the file, choose <em>Open</em>, then click <em>Open</em> again. You only need to do this once.</div>
+            <div class="tip"><strong>If your Mac asks to install "command line developer tools"</strong>, click <em>Install</em>, wait for it to finish, then double-click the installer again. That's how macOS gets Python, which the helper needs.</div>
+          </li>
+          <li>
+            <strong>Wait for "All done".</strong> A Terminal window shows the progress. The first time, it downloads the translation engine and the German and English language packs (a few hundred megabytes), so give it a few minutes. You can close the window when it says <em>All done</em>.
+          </li>
+          <li>
+            <strong>Quit Firefox completely and open it again</strong> (<kbd>⌘</kbd>+<kbd>Q</kbd>), so Firefox notices the helper.
+          </li>
+        </ol>
+      </div>
+
+      <div id="panel-linux" role="tabpanel" aria-labelledby="tab-linux" hidden>
+        <ol class="steps">
+          <li><strong>Get the files</strong> (Code → Download ZIP on GitHub) and unpack them.</li>
+          <li><strong>Open a terminal</strong> in the unpacked folder and run <code>./install.sh</code>. You need Python 3.9 or newer (<code>python3 --version</code>).</li>
+          <li><strong>Restart Firefox</strong> when it says <em>All done</em>.</li>
+        </ol>
+      </div>
+
+      <div id="panel-windows" role="tabpanel" aria-labelledby="tab-windows" hidden>
+        <p>On Windows, the Start button can't launch the helper yet, so you start it yourself:</p>
+        <ol class="steps">
+          <li><strong>Install Python</strong> from python.org (tick "Add Python to PATH").</li>
+          <li><strong>Get the files</strong> and unpack them. In the <code>server</code> folder, double-click <code>setup.bat</code> once.</li>
+          <li><strong>Each time you want to watch</strong>, double-click <code>server\run.bat</code> and leave that window open. Then press Start in the Dual Subs panel.</li>
+        </ol>
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="use-title">
+      <h2 id="use-title"><span aria-hidden="true">🌿</span> Every time you watch</h2>
+      <div class="howto">
+        <div class="how">
+          <span class="bubble" aria-hidden="true">1</span>
+          <p>Click the <strong>Dual Subs icon</strong> in the Firefox toolbar. Can't see it? Click the puzzle-piece icon and pin Dual Subs to the toolbar.</p>
+        </div>
+        <div class="how">
+          <span class="bubble" aria-hidden="true">2</span>
+          <p>Press <strong>Start</strong> and pick your two languages.</p>
+        </div>
+        <div class="how">
+          <span class="bubble" aria-hidden="true">3</span>
+          <p>Play a video and <strong>turn its subtitles on</strong>. Both lines appear over the video. Press <strong>Stop</strong> when you're done.</p>
+        </div>
+      </div>
+      <p class="keys">Shortcut to open the panel: <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>D</kbd> (on a Mac, <kbd>Option</kbd>+<kbd>Shift</kbd>+<kbd>D</kbd>).</p>
+    </section>
+
+    <section class="card faq" aria-labelledby="faq-title">
+      <h2 id="faq-title"><span aria-hidden="true">🫧</span> Questions</h2>
+
+      <details>
+        <summary>Which sites does it work on?</summary>
+        <p>Most sites where the subtitles are real text: YouTube, Netflix, Prime Video, Disney+, Vimeo, Twitch, many TV broadcaster and streaming sites (including RTL+), Jellyfin, and any site built on common video players. It reads the subtitles the site already shows, so <strong>the video's own subtitles must be switched on</strong>.</p>
+        <p>It can't work when subtitles are "burned into" the picture or drawn as images, because then there is no text to read.</p>
+      </details>
+
+      <details>
+        <summary>The subtitles don't show up. What can I try?</summary>
+        <ol>
+          <li>Make sure the video's own subtitles are turned on.</li>
+          <li>Reload the page (Dual Subs only starts on pages opened after it was installed).</li>
+          <li>Open the panel and press <strong>Point at the subtitles</strong>, wait for a subtitle line to appear, then click it. Dual Subs remembers your choice for that site.</li>
+          <li>If the subtitles come out in the wrong language, choose the language under <em>"The video's subtitles are in…"</em> instead of "Not sure".</li>
+        </ol>
+      </details>
+
+      <details>
+        <summary>Which languages can I use?</summary>
+        <p>Pick any two from the list in the panel, for example German ↔ English, French ↔ Hungarian, or Japanese ↔ English. The first time you choose a new language, Dual Subs asks to download its language pack once (about 100 MB, needs internet). After that, it works offline.</p>
+        <p>Translations between two languages that aren't English go through English behind the scenes, so they can be a little less precise.</p>
+      </details>
+
+      <details>
+        <summary>Is my data private?</summary>
+        <p>Yes. Subtitle text goes from the page to the helper program on <strong>your own computer</strong> and nowhere else. Other websites can't use the helper. The only internet use is the one-time download of language packs.</p>
+      </details>
+
+      <details>
+        <summary>Does it work in Picture-in-Picture?</summary>
+        <p>No. Picture-in-Picture windows belong to Firefox itself, so add-ons can't draw on them. Normal and fullscreen playback both work.</p>
+      </details>
+
+      <details>
+        <summary>How do I remove it?</summary>
+        <p>Remove the add-on from Firefox (menu → Add-ons and themes). On a Mac, to remove the helper too, delete the folder <code>~/Library/Application Support/DualSubtitles</code> and the file <code>~/Library/Application Support/Mozilla/NativeMessagingHosts/dual_subs_translator.json</code>.</p>
+      </details>
+    </section>
+
+    <footer class="foot">Dual Subs <span id="version"></span></footer>
+  </div>
+  <script src="common.js"></script>
+  <script src="welcome.js"></script>
+</body>
+</html>

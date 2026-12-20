@@ -1,0 +1,655 @@
+/* Toolbar panel. Written for first-time users: three numbered steps
+ * (switch on → languages → play), with plain-language status messages. */
+(() => {
+  'use strict';
+
+  const API = globalThis.browser;
+  const C = globalThis.DualSubsCommon;
+  const { DEFAULTS, normalize } = C;
+
+  const $ = (id) => document.getElementById(id);
+  const el = {
+    statusDot: $('status-dot'),
+    statusTitle: $('status-title'),
+    statusDetail: $('status-detail'),
+    toggle: $('translator-toggle'),
+    setupNeeded: $('setup-needed'),
+    setupText: $('setup-text'),
+    langA: $('lang-a'),
+    langB: $('lang-b'),
+    swap: $('swap'),
+    sourceA: $('source-a'),
+    sourceB: $('source-b'),
+    packBox: $('pack-box'),
+    packIcon: $('pack-icon'),
+    packText: $('pack-text'),
+    packDownload: $('pack-download'),
+    pick: $('pick'),
+    clearPick: $('clear-pick'),
+    pickMessage: $('pick-message'),
+    previewStack: $('preview-stack'),
+    previewOriginal: $('preview-original'),
+    previewTranslation: $('preview-translation'),
+    sourceColor: $('source-color'),
+    translationColor: $('translation-color'),
+    fontSize: $('font-size'),
+    fontValue: $('font-value'),
+    backgroundOpacity: $('background-opacity'),
+    backgroundValue: $('background-value'),
+    hideNative: $('hide-native'),
+    syncReveal: $('sync-reveal'),
+    checkFrames: $('check-frames'),
+    frameResults: $('frame-results'),
+    serverUrl: $('server-url'),
+    site: $('site'),
+    version: $('version'),
+  };
+
+  const sourceButtons = Array.from(document.querySelectorAll('[data-source]'));
+  const orderButtons = Array.from(document.querySelectorAll('[data-order]'));
+  const presetButtons = Array.from(document.querySelectorAll('[data-preset]'));
+
+  const PRESETS = {
+    classic: { sourceColor: '#ffffff', translationColor: '#ffe082' },
+    aqua: { sourceColor: '#ffffff', translationColor: '#7fdcff' },
+    lime: { sourceColor: '#ffffff', translationColor: '#b8f27a' },
+    pearl: { sourceColor: '#cfeaff', translationColor: '#ffffff' },
+  };
+
+  /* Short sample lines for the look & feel preview. */
+  const SAMPLES = {
+    en: 'Hi, how are you?', de: "Hallo, wie geht's?", fr: 'Salut, ça va ?', es: 'Hola, ¿qué tal?',
+    it: 'Ciao, come stai?', pt: 'Olá, tudo bem?', nl: 'Hoi, hoe gaat het?', hu: 'Szia, hogy vagy?',
+    pl: 'Cześć, jak się masz?', cs: 'Ahoj, jak se máš?', sk: 'Ahoj, ako sa máš?', ro: 'Salut, ce mai faci?',
+    sv: 'Hej, hur mår du?', da: 'Hej, hvordan går det?', nb: 'Hei, hvordan går det?', fi: 'Hei, mitä kuuluu?',
+    el: 'Γεια, τι κάνεις;', tr: 'Merhaba, nasılsın?', ru: 'Привет, как дела?', uk: 'Привіт, як справи?',
+    ar: 'مرحبا، كيف حالك؟', he: 'היי, מה שלומך?', hi: 'नमस्ते, आप कैसे हैं?', ja: 'やあ、元気？',
+    ko: '안녕, 잘 지내?', zh: '嗨，你好吗？',
+  };
+
+  let settings = normalize(null);
+  let activeTab = null;
+  let translator = { state: 'unknown' };
+  let busy = false;
+  let refreshTimer = 0;
+  let packTimer = 0;
+  let saveTimer = 0;
+
+  init().catch((error) => {
+    console.error(error);
+    setStatus('bad', 'Something went wrong', 'Close this panel and open it again.');
+  });
+
+  async function init() {
+    fillLanguageMenus();
+    const stored = await API.storage.sync.get('settings');
+    settings = normalize(stored.settings);
+    applySettingsToUi();
+
+    const tabs = await API.tabs.query({ active: true, currentWindow: true });
+    activeTab = tabs && tabs[0] ? tabs[0] : null;
+    const host = hostOf(activeTab && activeTab.url);
+    el.site.textContent = host ? `This site: ${host}` : 'This site: —';
+    el.version.textContent = `v${API.runtime.getManifest().version}`;
+
+    bindEvents();
+    await refreshStatus();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Settings
+  // ---------------------------------------------------------------------------
+
+  function fillLanguageMenus() {
+    for (const select of [el.langA, el.langB]) {
+      select.replaceChildren();
+      for (const language of C.LANGUAGES) {
+        const option = document.createElement('option');
+        option.value = language.code;
+        option.textContent = `${language.flag} ${language.native}`;
+        if (language.native !== language.name) option.title = language.name;
+        select.appendChild(option);
+      }
+    }
+  }
+
+  /* The popup never writes `enabled`; only the background page does. Saving
+   * is debounced so dragging a slider does not flood storage.sync. */
+  function saveSettings() {
+    settings = normalize(settings);
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(async () => {
+      saveTimer = 0;
+      try {
+        const stored = await API.storage.sync.get('settings');
+        const current = normalize(stored.settings);
+        await API.storage.sync.set({ settings: normalize({ ...settings, enabled: current.enabled }) });
+      } catch (error) {
+        console.error(error);
+      }
+    }, 180);
+  }
+
+  function applySettingsToUi() {
+    el.langA.value = settings.langA;
+    el.langB.value = settings.langB;
+    el.hideNative.checked = settings.hideNative;
+    el.fontSize.value = String(settings.fontSize);
+    el.fontValue.textContent = `${settings.fontSize} px`;
+    el.sourceColor.value = settings.sourceColor;
+    el.translationColor.value = settings.translationColor;
+    el.backgroundOpacity.value = String(settings.backgroundOpacity);
+    el.backgroundValue.textContent = settings.backgroundOpacity ? `${settings.backgroundOpacity}%` : 'None';
+    el.syncReveal.checked = settings.syncReveal;
+    el.serverUrl.value = settings.serverUrl;
+    applyLanguageUi();
+    applyOrderButtons();
+    applyPreview();
+  }
+
+  function applyLanguageUi() {
+    const a = C.languageInfo(settings.langA);
+    const b = C.languageInfo(settings.langB);
+    el.sourceA.textContent = a.native;
+    el.sourceA.title = a.name;
+    el.sourceB.textContent = b.native;
+    el.sourceB.title = b.name;
+    for (const button of sourceButtons) {
+      const value = button.dataset.source === 'a' ? settings.langA : button.dataset.source === 'b' ? settings.langB : 'auto';
+      button.setAttribute('aria-checked', String(settings.source === value));
+    }
+  }
+
+  function applyOrderButtons() {
+    for (const button of orderButtons) {
+      button.setAttribute('aria-checked', String(button.dataset.order === settings.order));
+    }
+  }
+
+  function applyPreview() {
+    const sourceLang = settings.source === 'auto' ? settings.langA : settings.source;
+    const targetLang = C.partner(sourceLang, settings);
+    el.previewOriginal.textContent = SAMPLES[sourceLang] || SAMPLES.en;
+    el.previewTranslation.textContent = SAMPLES[targetLang] || SAMPLES.en;
+    el.previewOriginal.style.color = settings.sourceColor;
+    el.previewTranslation.style.color = settings.translationColor;
+    el.previewStack.style.setProperty('--bg-alpha', String(settings.backgroundOpacity / 100));
+    el.previewStack.style.fontSize = `${Math.round(settings.fontSize * 0.55)}px`;
+    el.previewStack.classList.toggle('translation-first', settings.order === 'translation-top');
+    for (const button of presetButtons) {
+      const preset = PRESETS[button.dataset.preset];
+      const on = preset.sourceColor === settings.sourceColor && preset.translationColor === settings.translationColor;
+      button.setAttribute('aria-pressed', String(on));
+    }
+  }
+
+  function bindEvents() {
+    el.toggle.addEventListener('click', toggleTranslator);
+
+    el.langA.addEventListener('change', () => setPair(el.langA.value, settings.langB, 'a'));
+    el.langB.addEventListener('change', () => setPair(settings.langA, el.langB.value, 'b'));
+    el.swap.addEventListener('click', () => setPair(settings.langB, settings.langA));
+
+    for (const button of sourceButtons) {
+      button.addEventListener('click', () => {
+        const which = button.dataset.source;
+        settings.source = which === 'a' ? settings.langA : which === 'b' ? settings.langB : 'auto';
+        applyLanguageUi();
+        applyPreview();
+        saveSettings();
+      });
+    }
+
+    el.packDownload.addEventListener('click', () => checkPacks(true));
+
+    for (const button of orderButtons) {
+      button.addEventListener('click', () => {
+        settings.order = button.dataset.order;
+        applyOrderButtons();
+        applyPreview();
+        saveSettings();
+      });
+    }
+
+    for (const button of presetButtons) {
+      button.addEventListener('click', () => {
+        Object.assign(settings, PRESETS[button.dataset.preset]);
+        el.sourceColor.value = settings.sourceColor;
+        el.translationColor.value = settings.translationColor;
+        applyPreview();
+        saveSettings();
+      });
+    }
+
+    el.sourceColor.addEventListener('input', () => {
+      settings.sourceColor = el.sourceColor.value;
+      applyPreview();
+      saveSettings();
+    });
+    el.translationColor.addEventListener('input', () => {
+      settings.translationColor = el.translationColor.value;
+      applyPreview();
+      saveSettings();
+    });
+    el.fontSize.addEventListener('input', () => {
+      settings.fontSize = Number(el.fontSize.value);
+      el.fontValue.textContent = `${settings.fontSize} px`;
+      applyPreview();
+      saveSettings();
+    });
+    el.backgroundOpacity.addEventListener('input', () => {
+      settings.backgroundOpacity = Number(el.backgroundOpacity.value);
+      el.backgroundValue.textContent = settings.backgroundOpacity ? `${settings.backgroundOpacity}%` : 'None';
+      applyPreview();
+      saveSettings();
+    });
+    el.hideNative.addEventListener('change', () => {
+      settings.hideNative = el.hideNative.checked;
+      saveSettings();
+    });
+    el.syncReveal.addEventListener('change', () => {
+      settings.syncReveal = el.syncReveal.checked;
+      saveSettings();
+    });
+
+    el.serverUrl.addEventListener('change', async () => {
+      const candidate = String(el.serverUrl.value || '').trim().replace(/\/+$/, '');
+      const next = normalize({ ...settings, serverUrl: candidate });
+      if (next.serverUrl !== candidate) {
+        el.serverUrl.value = DEFAULTS.serverUrl;
+        settings.serverUrl = DEFAULTS.serverUrl;
+        setStatus('bad', 'That address is not allowed', 'Use an address on this computer, like http://127.0.0.1:8766');
+      } else {
+        settings.serverUrl = candidate;
+      }
+      saveSettings();
+      setTimeout(refreshStatus, 250);
+    });
+
+    el.pick.addEventListener('click', startPicker);
+    el.clearPick.addEventListener('click', clearPicker);
+    el.checkFrames.addEventListener('click', checkFrames);
+  }
+
+  function setPair(a, b, changed) {
+    if (a === b) {
+      // Picking the same language on both sides: swap instead.
+      if (changed === 'a') b = settings.langA;
+      else a = settings.langB;
+    }
+    const keepSource = settings.source === 'auto' ? 'auto' : settings.source;
+    settings.langA = a;
+    settings.langB = b;
+    settings.source = keepSource === a || keepSource === b ? keepSource : 'auto';
+    el.langA.value = a;
+    el.langB.value = b;
+    applyLanguageUi();
+    applyPreview();
+    saveSettings();
+    if (translator.state === 'running') setTimeout(() => checkPacks(false), 250);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Start / stop and status
+  // ---------------------------------------------------------------------------
+
+  async function toggleTranslator() {
+    if (busy) return;
+    busy = true;
+    clearTimeout(refreshTimer);
+    const stopping = settings.enabled && (translator.state === 'running' || translator.state === 'starting');
+    renderPower({ ...translator, state: stopping ? 'stopping' : 'starting' });
+
+    let response;
+    try {
+      response = await API.runtime.sendMessage({
+        type: stopping ? 'dualsubs:stop-translator' : 'dualsubs:start-translator',
+      });
+    } catch {
+      response = { ok: false, error: 'The extension did not respond. Close this panel and try again.' };
+    }
+    busy = false;
+
+    if (response && response.ok) {
+      settings.enabled = !stopping;
+    } else if (response) {
+      settings.enabled = Boolean(response.enabled);
+    }
+    await refreshStatus();
+
+    if (response && !response.ok && response.nativeAvailable !== false) {
+      setStatus('bad', stopping ? "Couldn't switch off" : "Couldn't switch on", response.error || '');
+    } else if (response && response.warning) {
+      setStatus('warn', 'Heads up', response.warning);
+    }
+  }
+
+  async function refreshStatus() {
+    clearTimeout(refreshTimer);
+    let status;
+    try {
+      status = await API.runtime.sendMessage({ type: 'dualsubs:translator-status' });
+    } catch {
+      status = null;
+    }
+    if (!status) {
+      translator = { state: 'error' };
+      setStatus('bad', 'The extension is not responding', 'Close this panel and open it again.');
+      return;
+    }
+    translator = status;
+    if (typeof status.enabled === 'boolean') settings.enabled = status.enabled;
+    renderPower(status);
+    if (status.state === 'running') checkPacks(false);
+    else hidePacks();
+  }
+
+  function renderPower(status) {
+    const state = status.state || 'dormant';
+    const running = state === 'running';
+    const changing = state === 'starting' || state === 'stopping';
+    const active = running && settings.enabled;
+    const nativeMissing = status.nativeAvailable === false;
+    const engineMissing = running && Boolean(status.providerError);
+
+    let dot = 'idle';
+    let title = 'Off';
+    let detail = 'Press Start when you want to watch something.';
+
+    if (changing) {
+      dot = 'warn';
+      title = state === 'stopping' ? 'Switching off…' : 'Waking up…';
+      detail = state === 'stopping' ? '' : 'The very first start can take up to 20 seconds.';
+    } else if (engineMissing) {
+      dot = 'warn';
+      title = 'Almost there!';
+      detail = "The translation engine isn't installed yet.";
+    } else if (active) {
+      dot = 'ok';
+      title = 'On';
+      detail =
+        status.provider === 'ollama'
+          ? `Using Ollama (${status.model || 'local model'}). Translations take a moment.`
+          : status.provider === 'mock'
+            ? 'Test mode: lines are not really translated.'
+            : 'Play a video and turn its subtitles on.';
+    } else if (running) {
+      dot = 'warn';
+      title = 'Ready, but paused';
+      detail = 'Press the button to show dual subtitles.';
+    } else if (nativeMissing) {
+      dot = 'bad';
+      title = 'One-time setup needed';
+      detail = 'The small helper program is not installed on this computer yet.';
+    } else if (status.error) {
+      dot = 'bad';
+      title = "Couldn't start";
+      detail = status.error;
+    }
+
+    setStatus(dot, title, detail);
+
+    el.toggle.classList.toggle('green', !active && !changing);
+    el.toggle.disabled = busy || changing;
+    if (changing) el.toggle.textContent = state === 'stopping' ? 'Switching off…' : 'Starting…';
+    else if (active) el.toggle.textContent = 'Stop';
+    else if (running) el.toggle.textContent = 'Show dual subtitles';
+    else el.toggle.textContent = 'Start';
+
+    const needsSetup = (nativeMissing && !running) || engineMissing;
+    el.setupNeeded.hidden = !needsSetup;
+    if (engineMissing) {
+      el.setupText.textContent = "The helper is running, but the translation engine isn't installed. Run the installer again to fix it.";
+    } else if (nativeMissing) {
+      el.setupText.textContent = 'Dual Subs needs a one-time setup on this computer before it can translate. It takes about 5 minutes.';
+    }
+
+    el.serverUrl.disabled = running || changing;
+
+    if (changing && !busy) refreshTimer = setTimeout(refreshStatus, 1500);
+  }
+
+  function setStatus(kind, title, detail) {
+    el.statusDot.className = `dot ${kind === 'ok' || kind === 'warn' || kind === 'bad' ? kind : 'idle'}`;
+    el.statusTitle.textContent = title;
+    el.statusDetail.textContent = detail || '';
+  }
+
+  // ---------------------------------------------------------------------------
+  // Language packs
+  // ---------------------------------------------------------------------------
+
+  function hidePacks() {
+    clearTimeout(packTimer);
+    el.packBox.hidden = true;
+  }
+
+  async function checkPacks(download) {
+    clearTimeout(packTimer);
+    let result;
+    try {
+      result = await API.runtime.sendMessage({
+        type: 'dualsubs:packs',
+        source: settings.langA,
+        target: settings.langB,
+        download,
+      });
+    } catch {
+      result = null;
+    }
+
+    const a = C.languageInfo(settings.langA).name;
+    const b = C.languageInfo(settings.langB).name;
+    el.packBox.hidden = false;
+    el.packBox.classList.remove('ready', 'busy', 'error');
+    el.packDownload.hidden = true;
+
+    if (!result || result.unsupported) {
+      el.packBox.hidden = true;
+      return;
+    }
+    if (result.offline) {
+      el.packBox.hidden = true;
+      return;
+    }
+    if (result.needsPacks === false || result.ready) {
+      el.packBox.classList.add('ready');
+      el.packIcon.textContent = '✓';
+      el.packText.textContent =
+        result.needsPacks === false ? `${a} ↔ ${b} is ready.` : `${a} ↔ ${b} language pack is ready.`;
+      return;
+    }
+    if (result.downloading) {
+      el.packBox.classList.add('busy');
+      el.packIcon.textContent = '◌';
+      el.packText.textContent = `Downloading ${a} ↔ ${b}… You can close this panel; it keeps going.`;
+      packTimer = setTimeout(() => checkPacks(false), 2000);
+      return;
+    }
+    if (result.error) {
+      el.packBox.classList.add('error');
+      el.packIcon.textContent = '!';
+      el.packText.textContent = result.error;
+      el.packDownload.hidden = false;
+      el.packDownload.textContent = 'Try again';
+      return;
+    }
+    el.packIcon.textContent = '⬇';
+    el.packText.textContent = `${a} ↔ ${b} needs a one-time download (about 100 MB per language, needs internet).`;
+    el.packDownload.hidden = false;
+    el.packDownload.textContent = 'Download';
+  }
+
+  // ---------------------------------------------------------------------------
+  // Picker: ask every frame of the tab; frames with a video will start it.
+  // ---------------------------------------------------------------------------
+
+  async function framesOfTab() {
+    try {
+      const frames = await API.webNavigation.getAllFrames({ tabId: activeTab.id });
+      if (frames && frames.length) return frames.map((frame) => frame.frameId);
+    } catch {
+      // Fall back to the top frame only.
+    }
+    return [0];
+  }
+
+  async function startPicker() {
+    el.pickMessage.textContent = '';
+    if (!activeTab || !activeTab.id) return;
+    if (!settings.enabled) {
+      el.pickMessage.textContent = 'Switch Dual Subs on first (step 1), then try again.';
+      return;
+    }
+    const frameIds = await framesOfTab();
+    const results = await Promise.all(
+      frameIds.map((frameId) =>
+        API.tabs.sendMessage(activeTab.id, { type: 'dualsubs:pick' }, { frameId }).catch(() => null)
+      )
+    );
+    if (results.some((result) => result && result.started)) {
+      window.close();
+      return;
+    }
+    if (results.some((result) => result && result.reason === 'cancelled')) {
+      el.pickMessage.textContent = 'Pointing cancelled.';
+      return;
+    }
+    if (results.every((result) => !result)) {
+      el.pickMessage.textContent = "Dual Subs can't work on this page. Open a video page (and reload it if you just installed Dual Subs).";
+      return;
+    }
+    el.pickMessage.textContent = 'No video found on this page. Start playing a video first, then try again.';
+  }
+
+  async function clearPicker() {
+    el.pickMessage.textContent = '';
+    if (!activeTab || !activeTab.id) return;
+    const frameIds = await framesOfTab();
+    await Promise.all(
+      frameIds.map((frameId) =>
+        API.tabs.sendMessage(activeTab.id, { type: 'dualsubs:clear-picker' }, { frameId }).catch(() => null)
+      )
+    );
+    el.pickMessage.textContent = 'Done. Dual Subs is back to finding subtitles automatically on this site.';
+  }
+
+  // ---------------------------------------------------------------------------
+  // Frame check
+  // ---------------------------------------------------------------------------
+
+  async function checkFrames() {
+    if (!activeTab || !activeTab.id) return;
+    el.checkFrames.disabled = true;
+    el.checkFrames.textContent = 'Checking…';
+    el.frameResults.replaceChildren();
+
+    let frames = [];
+    try {
+      frames = await API.webNavigation.getAllFrames({ tabId: activeTab.id });
+    } catch (error) {
+      renderFrameError(`Could not check this page: ${error && error.message ? error.message : error}`);
+    }
+    el.checkFrames.disabled = false;
+    el.checkFrames.textContent = 'Check this page';
+    if (!frames || !frames.length) {
+      if (!el.frameResults.children.length) renderFrameError('Nothing to check on this page.');
+      return;
+    }
+
+    frames.sort((a, b) => (a.frameId === 0 ? -1 : b.frameId === 0 ? 1 : a.frameId - b.frameId));
+    let anyVideo = false;
+    for (const frame of frames) {
+      let status = null;
+      let error = '';
+      try {
+        status = await API.tabs.sendMessage(activeTab.id, { type: 'dualsubs:status' }, { frameId: frame.frameId });
+      } catch {
+        error = 'Dual Subs is not running in this part of the page. Try reloading the page.';
+      }
+      if (status && status.hasVideo) anyVideo = true;
+      renderFrameRow(frame, status, error);
+    }
+    if (!anyVideo) {
+      renderFrameError('No playing video was found. Start the video, then check again.');
+    }
+  }
+
+  function renderFrameError(message) {
+    const row = document.createElement('div');
+    row.className = 'frame-row';
+    row.textContent = message;
+    el.frameResults.appendChild(row);
+  }
+
+  function renderFrameRow(frame, status, error) {
+    const row = document.createElement('div');
+    row.className = 'frame-row';
+
+    const hostLine = document.createElement('div');
+    hostLine.className = 'frame-host';
+    hostLine.appendChild(badge(frame.frameId === 0 ? 'main page' : 'embedded', ''));
+    const name = document.createElement('span');
+    name.textContent = frameHost(frame.url);
+    hostLine.appendChild(name);
+    if (status && status.hasVideo) hostLine.appendChild(badge('video', 'video'));
+    if (status && status.hasCaption) hostLine.appendChild(badge('subtitles found', 'caption'));
+    if (error) hostLine.appendChild(badge('not reachable', 'error'));
+    row.appendChild(hostLine);
+
+    const meta = document.createElement('div');
+    meta.className = 'frame-meta';
+    if (error) {
+      meta.textContent = error;
+    } else if (!status) {
+      meta.textContent = 'No answer from this part of the page.';
+    } else {
+      const bits = [];
+      bits.push(`${status.videoCount || 0} video${status.videoCount === 1 ? '' : 's'}`);
+      bits.push(`${status.subtitleTracks || 0} subtitle track${status.subtitleTracks === 1 ? '' : 's'}`);
+      if (status.adapter && status.adapter !== 'common-web-engines') bits.push(`player: ${status.adapter}`);
+      if (status.shaka) bits.push(`${status.shaka} Shaka layer${status.shaka === 1 ? '' : 's'}`);
+      if (status.shadowRoots) bits.push(`${status.shadowRoots} shadow root${status.shadowRoots === 1 ? '' : 's'}`);
+      if (status.sourceType) bits.push(`reading: ${status.sourceType}`);
+      if (status.hasCaption) bits.push(`${String(status.sourceLang).toUpperCase()} → ${String(status.targetLang).toUpperCase()}`);
+      if (status.manual) bits.push('uses the box you pointed at');
+      meta.textContent = bits.join(' · ');
+
+      if (status.textTracks && status.textTracks.length) {
+        const tracks = document.createElement('div');
+        tracks.textContent = `Tracks: ${status.textTracks
+          .map((track) => `${track.label || track.language || '?'} (${track.mode || '?'})`)
+          .join(', ')}`;
+        meta.appendChild(tracks);
+      }
+    }
+    row.appendChild(meta);
+    el.frameResults.appendChild(row);
+  }
+
+  function badge(text, kind) {
+    const span = document.createElement('span');
+    span.className = `frame-badge ${kind}`.trim();
+    span.textContent = text;
+    return span;
+  }
+
+  function frameHost(url) {
+    if (!url) return '(unknown)';
+    if (url.startsWith('about:')) return url;
+    try {
+      return new URL(url).host || url;
+    } catch {
+      return url;
+    }
+  }
+
+  function hostOf(url) {
+    if (!url) return '';
+    try {
+      return new URL(url).host;
+    } catch {
+      return '';
+    }
+  }
+})();
