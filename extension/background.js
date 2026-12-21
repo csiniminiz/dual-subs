@@ -408,6 +408,47 @@
     return data;
   }
 
+  /* OpenSubtitles: the local service talks to OpenSubtitles, so only the
+   * search words and the chosen file id leave this computer. The API key is
+   * kept in local (not synced) storage. */
+  async function readSubtitleKey() {
+    const stored = await API.storage.local.get('opensubtitlesKey');
+    return String(stored.opensubtitlesKey || '').trim();
+  }
+
+  async function subtitles(message) {
+    const settings = await readSettings();
+    const apiKey = await readSubtitleKey();
+    if (!apiKey) return { ok: false, needsKey: true, error: 'Add your free OpenSubtitles API key first.' };
+    const isSearch = message.type === 'dualsubs:subs-search';
+    const body = isSearch
+      ? {
+          apiKey,
+          query: String(message.query || '').slice(0, 200),
+          languages: Array.isArray(message.languages) ? message.languages.slice(0, 4) : [],
+          season_number: Number.isInteger(message.season) ? message.season : undefined,
+          episode_number: Number.isInteger(message.episode) ? message.episode : undefined,
+        }
+      : { apiKey, fileId: Number(message.fileId) };
+    let response;
+    try {
+      response = await fetchWithTimeout(
+        `${settings.serverUrl}${isSearch ? '/subs/search' : '/subs/download'}`,
+        { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) },
+        45000
+      );
+    } catch {
+      return { ok: false, offline: true, error: 'Switch Dual Subs on first (step 1 in the panel), then try again.' };
+    }
+    const data = await readJson(response);
+    if (response.status === 404) {
+      return { ok: false, error: 'The helper program is out of date. Run the installer again, then restart Firefox.' };
+    }
+    if (!data) return { ok: false, error: `Unexpected answer (HTTP ${response.status}).` };
+    if (response.status === 401) data.badKey = true;
+    return data;
+  }
+
   function dropPrefetchJobs() {
     for (let index = translationJobs.length - 1; index >= 0; index -= 1) {
       if (translationJobs[index].priority > 0) {
@@ -425,6 +466,9 @@
     if (message.type === 'dualsubs:stop-translator') return stopTranslator();
     if (message.type === 'dualsubs:translator-status') return translatorStatus();
     if (message.type === 'dualsubs:packs') return packs(message);
+    if (message.type === 'dualsubs:subs-search' || message.type === 'dualsubs:subs-download') {
+      return subtitles(message);
+    }
     if (message.type === 'dualsubs:clear-cache') {
       translationCache.clear();
       return Promise.resolve({ ok: true });

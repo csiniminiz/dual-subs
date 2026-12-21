@@ -74,6 +74,14 @@
   ]);
 
   const messageListeners = [];
+  // Lets tests send messages to the content script, like the panel does.
+  globalThis.__DUALSUBS_SEND__ = async (message) => {
+    for (const listener of messageListeners) {
+      const result = await listener(message);
+      if (result !== undefined) return result;
+    }
+    return undefined;
+  };
 
   globalThis.browser = {
     runtime: {

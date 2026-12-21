@@ -365,3 +365,26 @@ main { display: grid; gap: 10px; }
   color: var(--muted);
   font-size: 11px;
 }
+
+/* Added subtitles */
+.not-showing + .not-showing { margin-top: 10px; }
+.added {
+  margin-bottom: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--ok);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--ok) 10%, transparent);
+}
+.added-title { margin: 0 0 6px; font-weight: 700; font-size: 12.5px; overflow-wrap: anywhere; }
+.check {
+  display: inline-grid;
+  place-items: center;
+  width: 18px; height: 18px;
+  border-radius: 50%;
+  background: var(--ok);
+  color: #fff;
+  font-size: 11px;
+}
+.timing { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.timing-label { font-weight: 600; font-size: 12px; color: var(--muted); }
+.offset { min-width: 52px; text-align: center; font-weight: 700; color: var(--accent); }

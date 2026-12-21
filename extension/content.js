@@ -189,6 +189,11 @@
   const inlineHidden = new WeakMap();
   let rootObserver = null;
 
+  // Subtitles the user added from OpenSubtitles or a file (only in memory,
+  // only for this page). Shaped like a TextTrack so the track code and the
+  // look-ahead translation can use it unchanged.
+  let loadedSubs = null;
+
   let host = null;
   let shadow = null;
   let originalEl = null;
@@ -365,6 +370,24 @@
         }
       }
 
+      if (message.type === 'dualsubs:load-subs') {
+        return loadSubtitles(message);
+      }
+
+      if (message.type === 'dualsubs:subs-offset') {
+        if (!loadedSubs) return { ok: false, reason: 'none' };
+        const next = typeof message.value === 'number' ? message.value : loadedSubs.offset + Number(message.delta || 0);
+        setSubsOffset(next);
+        return { ok: true, loadedSubs: loadedSubsInfo() };
+      }
+
+      if (message.type === 'dualsubs:subs-clear') {
+        if (!loadedSubs) return { ok: true, cleared: false };
+        clearLoadedSubtitles();
+        showToast('Added subtitles removed.');
+        return { ok: true, cleared: true };
+      }
+
       if (message.type === 'dualsubs:status') {
         const video = getPrimaryVideo();
         const videos = deepQueryAll('video').length;
@@ -395,6 +418,7 @@
           shaka: deepQueryAll('.shaka-text-container, [class*="shaka-text" i]').length,
           shadowRoots: collectShadowRoots().length,
           adapter: (currentAdapter() || {}).id || '',
+          loadedSubs: loadedSubsInfo(),
         };
       }
 
@@ -492,10 +516,18 @@
     const video = getPrimaryVideo();
     activeVideo = video;
 
-    let source = readManualSource(video);
-    if (!source && video) source = readTrackSource(video);
+    if (loadedSubs && loadedSubs.page !== pageKey()) clearLoadedSubtitles(); // navigated away
+
+    let source = null;
+    if (loadedSubs) {
+      // The user chose these subtitles, so use only them (also between lines).
+      source = video ? readLoadedSource(video) : null;
+    } else {
+      source = readManualSource(video);
+      if (!source && video) source = readTrackSource(video);
     if (!source && video) source = readAdapterSource(video);
-    if (!source && video && isLargeVideo(video)) source = readGenericSource(video);
+      if (!source && video && isLargeVideo(video)) source = readGenericSource(video);
+    }
 
     if (!source || !source.text) {
       // Do not hide caption layers before we have successfully read one. This
@@ -548,7 +580,7 @@
     if (same) return;
 
     const previous = recentSourceLines.slice(-2).join('\n') || state.original;
-    const next = source.type === 'track' && source.track && activeVideo
+    const next = (source.type === 'track' || source.type === 'file') && source.track && activeVideo
       ? nextCueContext(source.track, activeVideo.currentTime, source.text)
       : '';
     recentSourceLines.push(source.text);
@@ -557,7 +589,7 @@
     lastDetectedLang = sourceLang;
     translationSeq += 1;
 
-    if (source.type === 'track' && source.track) {
+    if ((source.type === 'track' || source.type === 'file') && source.track) {
       activeTrack = source.track;
     } else {
       activeTrack = null;
@@ -921,6 +953,101 @@
       // Fall back to cue.text below.
     }
     return cleanText(cue.text || '');
+  }
+
+  // -------------------------------------------------------------------------
+  // Added subtitles (OpenSubtitles or a file)
+  // -------------------------------------------------------------------------
+
+  function pageKey() {
+    return `${location.host}${location.pathname}`;
+  }
+
+  function loadSubtitles(message) {
+    const video = getPrimaryVideo();
+    if (!video) return { ok: false, reason: 'no-video' };
+    const raw = Array.isArray(message.cues) ? message.cues : [];
+    const cues = [];
+    for (const cue of raw) {
+      const startTime = Number(cue && cue.startTime);
+      const endTime = Number(cue && cue.endTime);
+      const text = cleanText(String((cue && cue.text) || '')).slice(0, 800);
+      if (Number.isFinite(startTime) && Number.isFinite(endTime) && endTime > startTime && text) {
+        cues.push({ startTime, endTime, text });
+      }
+      if (cues.length >= 20000) break;
+    }
+    if (!cues.length) return { ok: false, reason: 'empty' };
+    cues.sort((a, b) => a.startTime - b.startTime);
+
+    const lang = C.normalizeLang(message.lang);
+    loadedSubs = {
+      name: String(message.name || 'Subtitles').slice(0, 120),
+      lang: C.isSupported(lang) ? lang : '',
+      cues,
+      offset: 0,
+      page: pageKey(),
+      track: { mode: 'showing', kind: 'subtitles', cues: cues.slice() },
+    };
+    setSubsOffset(Number(message.offset) || 0, true);
+    resetPrefetch();
+    state.original = '';
+    showToast(
+      settings.enabled
+        ? `Added ${cues.length} subtitle lines ✓`
+        : `Added ${cues.length} subtitle lines. Press Start in the Dual Subs panel to see them.`
+    );
+    tick();
+    return { ok: true, loaded: true, enabled: settings.enabled, loadedSubs: loadedSubsInfo() };
+  }
+
+  function setSubsOffset(seconds, quiet) {
+    if (!loadedSubs) return;
+    const offset = Math.max(-600, Math.min(600, Math.round(seconds * 10) / 10));
+    loadedSubs.offset = offset;
+    // A positive offset shows every line later.
+    loadedSubs.track.cues = loadedSubs.cues.map((cue) => ({
+      startTime: cue.startTime + offset,
+      endTime: cue.endTime + offset,
+      text: cue.text,
+    }));
+    resetPrefetch();
+    if (!quiet) showToast(`Subtitle timing: ${offset > 0 ? '+' : ''}${offset.toFixed(1)} s`);
+    if (initialized && settings.enabled) {
+      state.original = '';
+      tick();
+    }
+  }
+
+  function clearLoadedSubtitles() {
+    loadedSubs = null;
+    activeTrack = null;
+    resetPrefetch();
+    clearCaption();
+    if (initialized && settings.enabled) tick();
+  }
+
+  function loadedSubsInfo() {
+    if (!loadedSubs) return null;
+    return {
+      name: loadedSubs.name,
+      lang: loadedSubs.lang,
+      count: loadedSubs.cues.length,
+      offset: loadedSubs.offset,
+    };
+  }
+
+  function readLoadedSource(video) {
+    const now = Number.isFinite(video.currentTime) ? video.currentTime : 0;
+    const text = activeCueText(loadedSubs.track, now);
+    if (!text) return null;
+    return {
+      type: 'file',
+      text,
+      track: loadedSubs.track,
+      root: null,
+      langHint: loadedSubs.lang,
+    };
   }
 
   function readManualSource(video) {

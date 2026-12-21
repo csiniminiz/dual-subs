@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Add subtitles · Dual Subs</title>
+  <link rel="stylesheet" href="theme.css">
+  <link rel="stylesheet" href="subtitles.css">
+</head>
+<body>
+  <header class="head">
+    <img src="icons/icon48.png" width="36" height="36" alt="">
+    <div>
+      <h1>Add subtitles</h1>
+      <p id="for-tab" class="for">for this video</p>
+    </div>
+  </header>
+
+  <!-- Shown once subtitles are added --------------------------------------->
+  <section id="loaded" class="card loaded" hidden aria-live="polite">
+    <p class="loaded-title"><span class="check" aria-hidden="true">✓</span> <span id="loaded-text">Subtitles added</span></p>
+    <p class="hint">Out of sync? If lines appear <strong>too early</strong>, press <strong>+</strong>. If they appear <strong>too late</strong>, press <strong>−</strong>.</p>
+    <div class="timing" role="group" aria-label="Subtitle timing">
+      <button class="glossy small secondary" type="button" data-delta="-1">−1 s</button>
+      <button class="glossy small secondary" type="button" data-delta="-0.5">−½ s</button>
+      <output id="offset" class="offset">±0.0 s</output>
+      <button class="glossy small secondary" type="button" data-delta="0.5">+½ s</button>
+      <button class="glossy small secondary" type="button" data-delta="1">+1 s</button>
+    </div>
+    <div class="row">
+      <button id="reset-offset" class="text-button" type="button">Reset timing</button>
+      <button id="remove" class="text-button" type="button">Remove these subtitles</button>
+    </div>
+  </section>
+
+  <div class="tabs" role="tablist" aria-label="Where the subtitles come from">
+    <button role="tab" id="tab-search" aria-controls="panel-search" aria-selected="true" type="button">Search OpenSubtitles</button>
+    <button role="tab" id="tab-file" aria-controls="panel-file" aria-selected="false" type="button">Use a file</button>
+  </div>
+
+  <!-- OpenSubtitles ---------------------------------------------------------->
+  <section id="panel-search" role="tabpanel" aria-labelledby="tab-search" class="card panel">
+    <div id="key-setup" class="key-setup" hidden>
+      <h2>Connect OpenSubtitles (one time, free)</h2>
+      <ol class="mini-steps">
+        <li>Make a free account at <a href="https://www.opensubtitles.com/en/users/sign_up" target="_blank" rel="noopener">opensubtitles.com</a>.</li>
+        <li>Open the <a href="https://www.opensubtitles.com/en/consumers" target="_blank" rel="noopener">API consumers page</a> and click <em>New consumer</em>. Any name works, for example "Dual Subs".</li>
+        <li>Copy its <strong>API key</strong> and paste it here.</li>
+      </ol>
+      <div class="key-row">
+        <label class="sr-only" for="key-input">OpenSubtitles API key</label>
+        <input id="key-input" type="text" autocomplete="off" spellcheck="false" placeholder="Paste your API key">
+        <button id="key-save" class="glossy small" type="button">Save</button>
+      </div>
+      <p id="key-message" class="hint" role="status"></p>
+      <p class="hint">The key stays on this computer.</p>
+    </div>
+
+    <form id="search-form" class="search" hidden>
+      <label class="field">
+        <span>Movie or show</span>
+        <input id="query" type="search" required maxlength="200" placeholder="e.g. Dark">
+      </label>
+      <div class="row-3">
+        <label class="field small">
+          <span>Season <small>(optional)</small></span>
+          <input id="season" type="number" min="1" max="999" inputmode="numeric">
+        </label>
+        <label class="field small">
+          <span>Episode <small>(optional)</small></span>
+          <input id="episode" type="number" min="1" max="999" inputmode="numeric">
+        </label>
+      </div>
+      <fieldset class="langs">
+        <legend>Language</legend>
+        <label><input id="lang-a" type="checkbox" checked> <span id="lang-a-name">Deutsch</span></label>
+        <label><input id="lang-b" type="checkbox" checked> <span id="lang-b-name">English</span></label>
+      </fieldset>
+      <button id="search-button" class="glossy full" type="submit">Search</button>
+      <p class="hint key-line">OpenSubtitles connected · <button id="change-key" class="text-button" type="button">Change key</button></p>
+    </form>
+
+    <p id="search-message" class="message" role="status"></p>
+    <ul id="results" class="results" aria-label="Search results"></ul>
+    <p class="hint small-print">Free accounts can download 5 subtitles a day. Only the name you search for is sent to OpenSubtitles. Translation still happens on your computer.</p>
+  </section>
+
+  <!-- Local file ------------------------------------------------------------->
+  <section id="panel-file" role="tabpanel" aria-labelledby="tab-file" class="card panel" hidden>
+    <p class="body">Already have a subtitle file (<strong>.srt</strong> or <strong>.vtt</strong>)? For example, one you downloaded from <a href="https://www.opensubtitles.com" target="_blank" rel="noopener">opensubtitles.com</a> or <a href="https://www.opensubtitles.org" target="_blank" rel="noopener">opensubtitles.org</a>.</p>
+    <label id="drop" class="drop">
+      <input id="file" type="file" accept=".srt,.vtt,text/vtt,application/x-subrip">
+      <span class="drop-icon" aria-hidden="true">💧</span>
+      <strong>Drop the file here</strong>
+      <span>or click to choose it</span>
+    </label>
+    <label class="field">
+      <span>The file is in…</span>
+      <select id="file-lang">
+        <option value="">Not sure</option>
+      </select>
+    </label>
+    <p id="file-message" class="message" role="status"></p>
+  </section>
+
+  <script src="common.js"></script>
+  <script src="subtitles.js"></script>
+</body>
+</html>

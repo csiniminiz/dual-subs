@@ -332,6 +332,67 @@
     return /\p{L}/u.test(String(text || ''));
   }
 
+  /* ---------------------------------------------------------------------
+   * Subtitle files (.srt and .vtt). Returns [{startTime, endTime, text}]
+   * sorted by start time, in seconds.
+   * ------------------------------------------------------------------- */
+  function parseTimestamp(value) {
+    const match = String(value).trim().match(/^(?:(\d+):)?(\d{1,2}):(\d{1,2})(?:[.,](\d{1,3}))?/);
+    if (!match) return NaN;
+    const hours = Number(match[1] || 0);
+    const minutes = Number(match[2]);
+    const seconds = Number(match[3]);
+    const millis = Number((match[4] || '0').padEnd(3, '0'));
+    return hours * 3600 + minutes * 60 + seconds + millis / 1000;
+  }
+
+  function cleanCueText(text) {
+    return String(text)
+      .replace(/\{\\[^}]*\}/g, '') // {\an8} style codes
+      .replace(/<[^>]+>/g, '') // <i>, <b>, <font>, <c.yellow>, <00:01.000>
+      .replace(/&amp;/g, '&')
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>')
+      .replace(/&nbsp;/g, ' ')
+      .split('\n')
+      .map((line) => line.replace(/[ \t]+/g, ' ').trim())
+      .filter(Boolean)
+      .join('\n');
+  }
+
+  function parseSubtitles(raw) {
+    const text = String(raw || '')
+      .replace(/^\uFEFF/, '')
+      .replace(/\r\n?/g, '\n');
+    const blocks = text.split(/\n{2,}/);
+    const cues = [];
+    for (const block of blocks) {
+      const lines = block.split('\n');
+      const timeIndex = lines.findIndex((line) => line.includes('-->'));
+      if (timeIndex < 0) continue; // WEBVTT header, NOTE, STYLE, cue numbers alone
+      const [startRaw, endRaw] = lines[timeIndex].split('-->');
+      const startTime = parseTimestamp(startRaw);
+      const endTime = parseTimestamp(String(endRaw || '').trim().split(/\s+/)[0]);
+      if (!Number.isFinite(startTime) || !Number.isFinite(endTime) || endTime <= startTime) continue;
+      const body = cleanCueText(lines.slice(timeIndex + 1).join('\n'));
+      if (!body) continue;
+      cues.push({ startTime, endTime, text: body });
+    }
+    cues.sort((a, b) => a.startTime - b.startTime || a.endTime - b.endTime);
+    return cues;
+  }
+
+  /** Turn a browser tab title into a likely movie/show name for searching. */
+  function titleToQuery(title) {
+    let text = String(title || '');
+    // Drop site names such as " | Netflix", " - YouTube", " – ARD Mediathek".
+    text = text.replace(/\s*[|·•–—-]\s*(netflix|youtube|prime video|amazon[^|]*|disney\+?|max|hbo max|vimeo|twitch|rtl\+?|ard[^|]*|zdf[^|]*|orf[^|]*|apple tv\+?|paramount\+?|mubi|crunchyroll|jellyfin|plex|watch.*)\s*$/i, '');
+    text = text.replace(/^\(\d+\)\s*/, ''); // "(3) " notification counters
+    text = text.replace(/^(watch|ansehen|schauen)\s+/i, '');
+    text = text.replace(/\s*[|·•–—-]\s*[^|·•–—-]{0,25}$/, (tail) => (/\b(s\d|season|staffel|episode|folge)\b/i.test(tail) ? tail : ''));
+    return text.replace(/\s+/g, ' ').trim().slice(0, 120);
+  }
+
   globalThis.DualSubsCommon = {
     DEFAULTS,
     LANGUAGES,
@@ -344,5 +405,7 @@
     detectLanguage,
     isNoise,
     hasLetters,
+    parseSubtitles,
+    titleToQuery,
   };
 })();

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.0
+
+**New**
+- **Add subtitles** when a video has none: search OpenSubtitles from inside Dual Subs (with your own free API key), or use a .srt/.vtt file.
+- Timing buttons (+½ s / −½ s) to line up added subtitles with the video.
+- Added subtitles are translated ahead of time, like the video's own subtitles.
+
 ## 0.4.0
 
 **New**

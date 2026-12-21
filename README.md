@@ -59,6 +59,15 @@ After installing, a **welcome page** opens with a live check that tells you whet
 
 Shortcut to open the panel: **Alt + Shift + D** (Option + Shift + D on a Mac).
 
+### No subtitles on the video?
+
+Press **Add subtitles…** in step 3 of the panel. You can:
+
+- **Search OpenSubtitles** right from Dual Subs. The first time, it shows you how to get a free OpenSubtitles API key (a free account is needed; free accounts get 5 downloads a day).
+- **Use a file:** drop in a `.srt` or `.vtt` file you downloaded yourself, for example from opensubtitles.org.
+
+If the added lines come too early or too late, use the **+½ s / −½ s** timing buttons. Added subtitles last until you leave the page.
+
 Under **Look & feel** you can change the colors (try *Aqua*), the text size, the dark box behind the text, and which line goes on top.
 
 ### Subtitles not showing up?
@@ -81,7 +90,7 @@ Under **Look & feel** you can change the colors (try *Aqua*), the text size, the
 
 - Subtitle text goes from the web page to the helper program on **your own computer** (`127.0.0.1`), and nowhere else.
 - Other websites can't use the helper. It only answers the Dual Subs add-on.
-- The only internet use is the one-time download of the translation engine and language packs.
+- The only internet use is the one-time download of the translation engine and language packs, and, only if you use **Add subtitles → Search OpenSubtitles**, the name you search for and the file you pick. Your OpenSubtitles key is stored only on your computer.
 - Dual Subs stores your settings, plus the subtitle box you pointed at for each site. It never stores subtitle text.
 
 ---
@@ -108,7 +117,7 @@ content script (every frame)                  │
                                                  └─ Ollama (local LLM, optional)
 ```
 
-- **Caption discovery order:** a box the user picked → native `TextTrack` cues (with `cuechange` events) → site adapters (YouTube, Netflix, Prime Video, Disney+, Vimeo, Twitch, Shaka/RTL+, Bitmovin, Video.js, JW Player, Plyr, MediaElement, Flowplayer, Jellyfin, THEOplayer) → a generic detector for caption-like elements (including class names in several languages, like `untertitel` or `sous-titre`) → manual picker.
+- **Caption discovery order:** subtitles the user added (OpenSubtitles or a file) replace everything else while they're loaded. Otherwise: a box the user picked → native `TextTrack` cues (with `cuechange` events) → site adapters (YouTube, Netflix, Prime Video, Disney+, Vimeo, Twitch, Shaka/RTL+, Bitmovin, Video.js, JW Player, Plyr, MediaElement, Flowplayer, Jellyfin, THEOplayer) → a generic detector for caption-like elements (including class names in several languages, like `untertitel` or `sous-titre`) → manual picker.
 - **Shadow DOM:** players built as web components keep captions in a shadow root. The content script scans open roots, and closed ones through Firefox's `openOrClosedShadowRoot`, and hides those captions with inline styles (page CSS can't reach inside).
 - **Languages:** the user picks a pair (A, B). Each line is detected as A or B (track label → script → common words and accents → previous line) and translated into the other. Pairs without English are translated through English.
 - **Speed:** with Argos, the next few `TextTrack` cues are translated ahead of time. The line on screen always goes first.
@@ -120,6 +129,8 @@ content script (every frame)                  │
 | `GET /health` | provider, installed language pairs, downloads in progress |
 | `POST /translate` | `{text, source, target, previous?, next?}` |
 | `POST /packs` | `{source, target, download?}`: checks a pair or starts its one-time download |
+| `POST /subs/search` | `{apiKey, query, languages, season_number?, episode_number?}`: searches OpenSubtitles |
+| `POST /subs/download` | `{apiKey, fileId}`: downloads one subtitle file (as SRT text) |
 
 Requests with a web-page `Origin`, or a non-loopback `Host`, are refused. That way, websites you visit can't use the translator or see which models you have.
 
@@ -161,6 +172,7 @@ extension/               Firefox add-on (Manifest V2, no build step)
   background.js          Start/Stop, translation queue, language packs
   popup.*                toolbar panel
   welcome.*              setup guide and help page
+  subtitles.*            "Add subtitles" window (OpenSubtitles search, local files)
   theme.css              shared Frutiger Aero theme (light and dark)
 server/
   server.py              local translation service

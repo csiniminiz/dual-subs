@@ -74,6 +74,24 @@
     <section class="card step" aria-labelledby="step3-title">
       <h2 id="step3-title"><span class="num" aria-hidden="true">3</span> Play a video</h2>
       <p class="body">Turn on subtitles in the video player as usual. Both languages appear over the video.</p>
+
+      <div id="added" class="added" hidden>
+        <p class="added-title"><span class="check" aria-hidden="true">✓</span> <span id="added-text">Using added subtitles</span></p>
+        <div class="timing" role="group" aria-label="Subtitle timing">
+          <span class="timing-label">Timing</span>
+          <button class="glossy small secondary" type="button" data-delta="-0.5" title="Show lines earlier">−½ s</button>
+          <output id="added-offset" class="offset">±0.0 s</output>
+          <button class="glossy small secondary" type="button" data-delta="0.5" title="Show lines later">+½ s</button>
+          <button id="added-remove" class="text-button" type="button">Remove</button>
+        </div>
+      </div>
+
+      <div class="not-showing">
+        <p class="label">This video has no subtitles?</p>
+        <button id="add-subs" class="glossy small secondary" type="button">Add subtitles…</button>
+        <p class="hint">Search OpenSubtitles or use a subtitle file.</p>
+      </div>
+
       <div class="not-showing">
         <p class="label">Subtitles not showing up?</p>
         <div class="button-row">

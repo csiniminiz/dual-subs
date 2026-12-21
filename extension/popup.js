@@ -25,6 +25,11 @@
     packText: $('pack-text'),
     packDownload: $('pack-download'),
     pick: $('pick'),
+    addSubs: $('add-subs'),
+    added: $('added'),
+    addedText: $('added-text'),
+    addedOffset: $('added-offset'),
+    addedRemove: $('added-remove'),
     clearPick: $('clear-pick'),
     pickMessage: $('pick-message'),
     previewStack: $('preview-stack'),
@@ -94,6 +99,7 @@
 
     bindEvents();
     await refreshStatus();
+    refreshAdded();
   }
 
   // ---------------------------------------------------------------------------
@@ -267,6 +273,14 @@
     });
 
     el.pick.addEventListener('click', startPicker);
+    el.addSubs.addEventListener('click', openSubtitleWindow);
+    for (const button of el.added.querySelectorAll('[data-delta]')) {
+      button.addEventListener('click', () => changeOffset(Number(button.dataset.delta)));
+    }
+    el.addedRemove.addEventListener('click', async () => {
+      await toFrames({ type: 'dualsubs:subs-clear' });
+      el.added.hidden = true;
+    });
     el.clearPick.addEventListener('click', clearPicker);
     el.checkFrames.addEventListener('click', checkFrames);
   }
@@ -492,6 +506,50 @@
       // Fall back to the top frame only.
     }
     return [0];
+  }
+
+  // ---------------------------------------------------------------------------
+  // Added subtitles (OpenSubtitles or a file)
+  // ---------------------------------------------------------------------------
+
+  async function toFrames(payload) {
+    if (!activeTab || !activeTab.id) return [];
+    const frameIds = await framesOfTab();
+    return Promise.all(
+      frameIds.map((frameId) => API.tabs.sendMessage(activeTab.id, payload, { frameId }).catch(() => null))
+    );
+  }
+
+  async function openSubtitleWindow() {
+    if (!activeTab || !activeTab.id) return;
+    const url = API.runtime.getURL(
+      `subtitles.html?tab=${activeTab.id}&title=${encodeURIComponent(activeTab.title || '')}`
+    );
+    try {
+      await API.windows.create({ url, type: 'popup', width: 500, height: 720 });
+    } catch {
+      await API.tabs.create({ url });
+    }
+    window.close();
+  }
+
+  async function refreshAdded() {
+    const results = await toFrames({ type: 'dualsubs:status' });
+    const hit = results.find((result) => result && result.loadedSubs);
+    showAdded(hit ? hit.loadedSubs : null);
+  }
+
+  async function changeOffset(delta) {
+    const results = await toFrames({ type: 'dualsubs:subs-offset', delta });
+    const hit = results.find((result) => result && result.ok);
+    showAdded(hit ? hit.loadedSubs : null);
+  }
+
+  function showAdded(info) {
+    el.added.hidden = !info;
+    if (!info) return;
+    el.addedText.textContent = `Using added subtitles: ${info.name}`;
+    el.addedOffset.textContent = `${info.offset > 0 ? '+' : info.offset < 0 ? '' : '±'}${info.offset.toFixed(1)} s`;
   }
 
   async function startPicker() {

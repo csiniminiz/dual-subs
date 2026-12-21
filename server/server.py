@@ -29,6 +29,7 @@ import sys
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from collections import OrderedDict
 from http import HTTPStatus
@@ -36,7 +37,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-VERSION = "0.4.0"
+VERSION = "0.5.0"
 DEFAULT_PORT = 8766
 DEFAULT_OLLAMA_URL = "http://127.0.0.1:11434"
 MAX_TEXT = 2000
@@ -640,6 +641,140 @@ def translate_request(
     return {"ok": True, **result}
 
 
+# ---------------------------------------------------------------------------
+# OpenSubtitles (optional, only when the user searches for subtitles)
+# ---------------------------------------------------------------------------
+
+OPENSUBTITLES_API = "https://api.opensubtitles.com/api/v1"
+OPENSUBTITLES_UA = f"DualSubs v{VERSION}"
+# OpenSubtitles uses a few codes that differ from ours.
+OS_LANG_OUT = {"pt": "pt-pt", "zh": "zh-cn"}
+OS_LANG_IN = {"pt-pt": "pt", "pt-br": "pt", "zh-cn": "zh", "zh-tw": "zh", "ze": "zh", "no": "nb"}
+
+
+class SubtitleServiceError(Exception):
+    def __init__(self, message: str, status: int = HTTPStatus.BAD_GATEWAY) -> None:
+        super().__init__(message)
+        self.status = status
+
+
+def _os_request(method: str, path: str, api_key: str, query: Optional[Dict[str, str]] = None,
+                body: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    url = OPENSUBTITLES_API + path
+    if query:
+        # OpenSubtitles asks clients to send parameters sorted and lower-case.
+        url += "?" + urllib.parse.urlencode(sorted((k, str(v).lower()) for k, v in query.items()))
+    data = json.dumps(body).encode("utf-8") if body is not None else None
+    request = urllib.request.Request(url, data=data, method=method)
+    request.add_header("Api-Key", api_key)
+    request.add_header("User-Agent", OPENSUBTITLES_UA)
+    request.add_header("Accept", "application/json")
+    if data is not None:
+        request.add_header("Content-Type", "application/json")
+    try:
+        with urllib.request.urlopen(request, timeout=20) as response:
+            return json.loads(response.read().decode("utf-8") or "{}")
+    except urllib.error.HTTPError as exc:
+        detail = ""
+        try:
+            payload = json.loads(exc.read().decode("utf-8") or "{}")
+            detail = str(payload.get("message") or payload.get("errors") or "")
+        except Exception:
+            pass
+        if exc.code in (401, 403):
+            raise SubtitleServiceError(
+                "OpenSubtitles did not accept the API key. Check that you copied the whole key.",
+                HTTPStatus.UNAUTHORIZED,
+            ) from exc
+        if exc.code == 406 or "quota" in detail.lower() or "download" in detail.lower() and exc.code == 429:
+            raise SubtitleServiceError(
+                detail or "You have used today's free OpenSubtitles downloads. Try again tomorrow.",
+                HTTPStatus.TOO_MANY_REQUESTS,
+            ) from exc
+        if exc.code == 429:
+            raise SubtitleServiceError("OpenSubtitles is busy. Wait a few seconds and try again.", HTTPStatus.TOO_MANY_REQUESTS) from exc
+        raise SubtitleServiceError(detail or f"OpenSubtitles answered with error {exc.code}.") from exc
+    except urllib.error.URLError as exc:
+        raise SubtitleServiceError(
+            "Could not reach OpenSubtitles. Check your internet connection."
+        ) from exc
+
+
+def opensubtitles_search(payload: Dict[str, Any]) -> Dict[str, Any]:
+    api_key = str(payload.get("apiKey") or "").strip()
+    query = re.sub(r"\s+", " ", str(payload.get("query") or "")).strip()[:200]
+    languages = [str(code).lower() for code in (payload.get("languages") or []) if str(code).lower() in SOURCE_LANGS]
+    if not api_key:
+        raise SubtitleServiceError("An OpenSubtitles API key is needed to search.", HTTPStatus.BAD_REQUEST)
+    if not query:
+        raise SubtitleServiceError("Type the name of the movie or show.", HTTPStatus.BAD_REQUEST)
+
+    params: Dict[str, str] = {"query": query, "order_by": "download_count"}
+    if languages:
+        params["languages"] = ",".join(sorted(OS_LANG_OUT.get(code, code) for code in languages))
+    for key in ("season_number", "episode_number"):
+        value = payload.get(key)
+        if isinstance(value, int) and 0 < value < 1000:
+            params[key] = str(value)
+
+    data = _os_request("GET", "/subtitles", api_key, query=params)
+    results = []
+    for item in data.get("data") or []:
+        attributes = item.get("attributes") or {}
+        files = attributes.get("files") or []
+        if not files:
+            continue
+        feature = attributes.get("feature_details") or {}
+        lang = str(attributes.get("language") or "").lower()
+        results.append({
+            "fileId": files[0].get("file_id"),
+            "fileName": files[0].get("file_name") or "",
+            "language": OS_LANG_IN.get(lang, lang),
+            "title": feature.get("title") or feature.get("movie_name") or "",
+            "year": feature.get("year") or "",
+            "season": feature.get("season_number") or "",
+            "episode": feature.get("episode_number") or "",
+            "release": attributes.get("release") or "",
+            "downloads": attributes.get("download_count") or 0,
+            "hearingImpaired": bool(attributes.get("hearing_impaired")),
+            "machineTranslated": bool(attributes.get("machine_translated") or attributes.get("ai_translated")),
+        })
+        if len(results) >= 40:
+            break
+    return {"ok": True, "results": results, "total": data.get("total_count", len(results))}
+
+
+def opensubtitles_download(payload: Dict[str, Any]) -> Dict[str, Any]:
+    api_key = str(payload.get("apiKey") or "").strip()
+    file_id = payload.get("fileId")
+    if not api_key:
+        raise SubtitleServiceError("An OpenSubtitles API key is needed.", HTTPStatus.BAD_REQUEST)
+    if not isinstance(file_id, int):
+        raise SubtitleServiceError("Missing subtitle file.", HTTPStatus.BAD_REQUEST)
+
+    info = _os_request("POST", "/download", api_key, body={"file_id": file_id, "sub_format": "srt"})
+    link = info.get("link")
+    if not link or not str(link).startswith("https://"):
+        raise SubtitleServiceError(str(info.get("message") or "OpenSubtitles did not return a download link."))
+    request = urllib.request.Request(str(link), headers={"User-Agent": OPENSUBTITLES_UA})
+    try:
+        with urllib.request.urlopen(request, timeout=30) as response:
+            raw = response.read(5_000_000)
+    except urllib.error.URLError as exc:
+        raise SubtitleServiceError("The subtitle download failed. Try again.") from exc
+    try:
+        text = raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        text = raw.decode("cp1252", errors="replace")
+    return {
+        "ok": True,
+        "text": text,
+        "fileName": info.get("file_name") or "",
+        "remaining": info.get("remaining"),
+        "resetTime": info.get("reset_time") or "",
+    }
+
+
 ALLOWED_ORIGIN_PREFIXES = ("moz-extension://", "chrome-extension://")
 LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "[::1]", "::1"}
 
@@ -715,7 +850,7 @@ class Handler(BaseHTTPRequestHandler):
                 {
                     "name": "Dual Subtitles local translator",
                     "version": VERSION,
-                    "endpoints": ["GET /health", "POST /translate", "POST /packs"],
+                    "endpoints": ["GET /health", "POST /translate", "POST /packs", "POST /subs/search", "POST /subs/download"],
                     "privacy": "Loopback only. Subtitle text is never sent to the internet.",
                 },
             )
@@ -727,7 +862,7 @@ class Handler(BaseHTTPRequestHandler):
             self._reject()
             return
         path = self.path.rstrip("/")
-        if path not in {"/translate", "/packs"}:
+        if path not in {"/translate", "/packs", "/subs/search", "/subs/download"}:
             self._send(HTTPStatus.NOT_FOUND, {"ok": False, "error": "Not found."})
             return
 
@@ -737,6 +872,17 @@ class Handler(BaseHTTPRequestHandler):
 
         if path == "/packs":
             self._packs(payload)
+            return
+
+        if path in {"/subs/search", "/subs/download"}:
+            try:
+                result = opensubtitles_search(payload) if path == "/subs/search" else opensubtitles_download(payload)
+                self._send(HTTPStatus.OK, result)
+            except SubtitleServiceError as exc:
+                self._send(exc.status, {"ok": False, "error": str(exc)})
+            except Exception as exc:  # noqa: BLE001
+                log(f"OpenSubtitles error: {exc}")
+                self._send(HTTPStatus.BAD_GATEWAY, {"ok": False, "error": "Something went wrong talking to OpenSubtitles."})
             return
 
         text = str(payload.get("text") or "").strip()

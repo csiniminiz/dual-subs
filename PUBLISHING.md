@@ -53,6 +53,9 @@ Now people can follow the README: download the ZIP (for the helper program) and 
 
 ## Releasing a new version later
 
+> **0.5.0 is a new version** (it adds "Add subtitles"), so follow these steps once more for it. Also run `Install on Mac.command` again yourself, because the helper program changed too.
+
+
 1. In `extension/manifest.json`, raise the `"version"` (for example `0.4.0` → `0.4.1`). Mozilla refuses a version number it has already signed.
 2. Run `sh package.sh`, upload the new `.xpi` to addons.mozilla.org under your existing add-on (**Upload New Version**), and download the signed file.
 3. Commit and push in GitHub Desktop, then make a new Release with the new signed `.xpi`.

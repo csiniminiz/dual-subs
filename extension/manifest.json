@@ -2,7 +2,7 @@
   "manifest_version": 2,
   "name": "Dual Subtitles",
   "short_name": "Dual Subs",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Shows subtitles in two languages at once (German + English and many more), translated by a small program on your own computer. Nothing is sent to the cloud.",
   "permissions": [
     "storage",
