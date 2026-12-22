@@ -1017,8 +1017,11 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self._cors()
-        self.end_headers()
-        self.wfile.write(body)
+        try:
+            self.end_headers()
+            self.wfile.write(body)
+        except ConnectionError:
+            self.close_connection = True  # Firefox stopped waiting; nothing to report
 
     def _cors(self) -> None:
         """Firefox for Android calls this computer from a moz-extension:// page."""
