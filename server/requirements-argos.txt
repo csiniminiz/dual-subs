@@ -1,1 +1,10 @@
-argostranslate==1.9.6
+# Everything the translator needs. PyTorch and Stanza are left out on purpose:
+# Dual Subs splits sentences itself, so installs are small and lines are fast.
+# argostranslate itself is installed separately, without its dependencies.
+ctranslate2>=4.0,<5
+sentencepiece>=0.2.0,<0.3
+sacremoses>=0.1.0,<0.2
+packaging
+certifi
+# Older ctranslate2 versions on Windows still need pkg_resources.
+setuptools<81

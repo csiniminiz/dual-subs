@@ -52,6 +52,7 @@
     order: 'source-top', // 'source-top' | 'translation-top'
     syncReveal: true,
     serverUrl: 'http://127.0.0.1:8766',
+    theme: 'auto', // 'auto' | 'light' | 'dark' (look of the panel and pages)
   });
 
   /* Very common short words. Used to tell the two chosen languages apart on
@@ -217,6 +218,7 @@
     s.backgroundOpacity = Number.isFinite(bg) ? Math.min(100, Math.max(0, Math.round(bg))) : DEFAULTS.backgroundOpacity;
     s.order = s.order === 'translation-top' ? 'translation-top' : 'source-top';
     s.syncReveal = s.syncReveal !== false;
+    s.theme = s.theme === 'light' || s.theme === 'dark' ? s.theme : 'auto';
 
     const url = String(s.serverUrl || DEFAULTS.serverUrl).trim().replace(/\/+$/, '');
     s.serverUrl = /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/i.test(url) ? url : DEFAULTS.serverUrl;
@@ -382,6 +384,95 @@
     return cues;
   }
 
+  /* Subtitle files are usually UTF-8, but many older ones use the Windows
+   * encoding of their language. Guessing wrong turns ő into õ, for example. */
+  const OLD_ENCODINGS = {
+    hu: 'windows-1250', pl: 'windows-1250', cs: 'windows-1250', sk: 'windows-1250', ro: 'windows-1250',
+    ru: 'windows-1251', uk: 'windows-1251', el: 'windows-1253', tr: 'windows-1254',
+    he: 'windows-1255', ar: 'windows-1256', zh: 'gb18030', ja: 'shift_jis', ko: 'euc-kr',
+  };
+
+  function decodeSubtitleBytes(buffer, lang) {
+    const bytes = new Uint8Array(buffer);
+    if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder('utf-16le').decode(bytes);
+    if (bytes[0] === 0xfe && bytes[1] === 0xff) return new TextDecoder('utf-16be').decode(bytes);
+    try {
+      return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    } catch {
+      return new TextDecoder(OLD_ENCODINGS[lang] || 'windows-1252').decode(bytes);
+    }
+  }
+
+  /* opensubtitles.org has its own three-letter language codes. Where a language
+   * has regional versions (Brazilian Portuguese...), ask for all of them. */
+  const ORG_CODES = {
+    en: 'eng', de: 'ger', fr: 'fre', es: 'spa,spn,spl', it: 'ita', pt: 'por,pob', nl: 'dut', hu: 'hun', pl: 'pol',
+    cs: 'cze', sk: 'slo', ro: 'rum', sv: 'swe', da: 'dan', nb: 'nor', fi: 'fin', el: 'ell', tr: 'tur', ru: 'rus',
+    uk: 'ukr', ar: 'ara', he: 'heb', hi: 'hin', ja: 'jpn', ko: 'kor', zh: 'chi,zht',
+  };
+
+  /** The opensubtitles.org results page for a movie or show, to open in a tab. */
+  function orgSearchUrl(query, lang, season, episode) {
+    const name = String(query || '').replace(/[\/\\?#]+/g, ' ').replace(/\s+/g, ' ').trim();
+    if (!name) return '';
+    const parts = [`sublanguageid-${ORG_CODES[lang] || 'all'}`];
+    if (season) parts.push(`season-${season}`);
+    if (episode) parts.push(`episode-${episode}`);
+    parts.push(`moviename-${encodeURIComponent(name).replace(/%20/g, '+')}`);
+    return `https://www.opensubtitles.org/en/search/${parts.join('/')}`;
+  }
+
+  function isZip(buffer) {
+    const b = new Uint8Array(buffer);
+    return b[0] === 0x50 && b[1] === 0x4b && (b[2] === 3 || b[2] === 5);
+  }
+
+  /** Read the .srt/.vtt files out of a .zip: [{ name, buffer }]. Throws if the zip is damaged. */
+  async function subtitlesFromZip(buffer, maxBytes = 5_000_000) {
+    const view = new DataView(buffer);
+    let end = buffer.byteLength - 22;
+    const lowest = Math.max(0, end - 65535);
+    while (end >= lowest && view.getUint32(end, true) !== 0x06054b50) end -= 1;
+    if (end < lowest) throw new Error('damaged zip');
+    const count = view.getUint16(end + 10, true);
+    let at = view.getUint32(end + 16, true);
+    const found = [];
+    for (let i = 0; i < count && found.length < 20; i += 1) {
+      if (view.getUint32(at, true) !== 0x02014b50) throw new Error('damaged zip');
+      const flags = view.getUint16(at + 8, true);
+      const method = view.getUint16(at + 10, true);
+      const packed = view.getUint32(at + 20, true);
+      const nameLength = view.getUint16(at + 28, true);
+      const local = view.getUint32(at + 42, true);
+      const path = new TextDecoder().decode(new Uint8Array(buffer, at + 46, nameLength));
+      at += 46 + nameLength + view.getUint16(at + 30, true) + view.getUint16(at + 32, true);
+      const name = path.split('/').pop();
+      const usable = /\.(srt|vtt)$/i.test(name) && !name.startsWith('.') && !path.startsWith('__MACOSX/');
+      if (!usable || flags & 1 || (method !== 0 && method !== 8)) continue;
+      const start = local + 30 + view.getUint16(local + 26, true) + view.getUint16(local + 28, true);
+      const data = new Uint8Array(buffer, start, packed);
+      found.push({ name, buffer: method === 0 ? data.slice().buffer : await inflate(data, maxBytes) });
+    }
+    return found;
+  }
+
+  async function inflate(data, maxBytes) {
+    const reader = new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();
+    const chunks = [];
+    let size = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.length;
+      if (size > maxBytes) {
+        reader.cancel().catch(() => {});
+        throw new Error('too big');
+      }
+      chunks.push(value);
+    }
+    return new Blob(chunks).arrayBuffer();
+  }
+
   /** Turn a browser tab title into a likely movie/show name for searching. */
   function titleToQuery(title) {
     let text = String(title || '');
@@ -406,6 +497,10 @@
     isNoise,
     hasLetters,
     parseSubtitles,
+    decodeSubtitleBytes,
     titleToQuery,
+    orgSearchUrl,
+    isZip,
+    subtitlesFromZip,
   };
 })();

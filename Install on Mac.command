@@ -1,6 +1,6 @@
 #!/bin/sh
 # Double-click this file in Finder to set up Dual Subs on your Mac.
-# (If macOS says it can't be opened: right-click it, choose Open, then Open.)
+# (If macOS says it can't be opened: System Settings > Privacy & Security > Open Anyway.)
 cd "$(dirname "$0")" || exit 1
 sh ./install.sh
 status=$?

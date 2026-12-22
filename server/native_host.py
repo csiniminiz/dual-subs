@@ -84,7 +84,7 @@ def pid_alive(pid: int) -> bool:
         # checking it, so ask tasklist.
         try:
             output = subprocess.check_output(
-                ["tasklist", "/FI", f"PID eq {pid}", "/NH"], text=True, timeout=3, stderr=subprocess.DEVNULL
+                ["tasklist", "/FI", f"PID eq {pid}", "/NH"], errors="replace", timeout=5, stderr=subprocess.DEVNULL
             )
         except Exception:
             return False
@@ -99,7 +99,16 @@ def pid_alive(pid: int) -> bool:
 def looks_like_our_server(pid: int) -> bool:
     """Avoid killing an unrelated process if the PID file is stale."""
     if os.name == "nt":
-        return True
+        try:
+            output = subprocess.check_output(
+                ["tasklist", "/FI", f"PID eq {pid}", "/FO", "CSV", "/NH"],
+                errors="replace",
+                timeout=5,
+                stderr=subprocess.DEVNULL,
+            )
+        except Exception:
+            return True
+        return "python" in output.lower()
     try:
         output = subprocess.check_output(
             ["ps", "-p", str(pid), "-o", "command="],
@@ -122,6 +131,8 @@ def port_open(port: int) -> bool:
 
 
 def health(port: int) -> Optional[Dict[str, Any]]:
+    if not port_open(port):  # much faster than a failed request on Windows
+        return None
     try:
         with urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=4) as response:
             return json.loads(response.read().decode("utf-8"))
@@ -137,8 +148,14 @@ def log_tail(lines: int = 8) -> str:
         return ""
 
 
-def start_server(port: int) -> Dict[str, Any]:
+def start_server(port: int, phone_code: str = "") -> Dict[str, Any]:
     existing = health(port)
+    wants_phone = bool(phone_code)
+    if existing is not None and bool((existing.get("phone") or {}).get("enabled")) != wants_phone:
+        # Phone access was switched on or off: restart with the new setting.
+        stop_server()
+        time.sleep(0.4)
+        existing = health(port)
     if existing is not None:
         return {
             "ok": True,
@@ -146,6 +163,7 @@ def start_server(port: int) -> Dict[str, Any]:
             "already": True,
             "port": port,
             "pid": read_pid(),
+            "version": existing.get("version", ""),
             "provider": existing.get("provider", ""),
             "model": existing.get("model", ""),
             "providerError": existing.get("error", ""),
@@ -159,22 +177,40 @@ def start_server(port: int) -> Dict[str, Any]:
         }
 
     LOG_FILE.parent.mkdir(parents=True, exist_ok=True)
-    log = open(LOG_FILE, "ab", buffering=0)
+    # Start a fresh log each time so it cannot grow forever.
+    log = open(LOG_FILE, "wb", buffering=0)
     command = [server_python(), str(SERVER), "--port", str(port)]
+    env = dict(os.environ)
+    env.pop("DUALSUBS_PHONE_CODE", None)
+    if wants_phone:
+        command.append("--phone")
+        env["DUALSUBS_PHONE_CODE"] = phone_code  # not on the command line, so other users can't see it
     kwargs: Dict[str, Any] = {
         "cwd": str(BASE),
+        "env": env,
         "stdin": subprocess.DEVNULL,
         "stdout": log,
         "stderr": subprocess.STDOUT,
         "close_fds": True,
     }
     if os.name == "nt":
-        kwargs["creationflags"] = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
+        # Firefox runs this helper inside a Windows "job" that is closed when
+        # the helper exits. CREATE_BREAKAWAY_FROM_JOB keeps the translator
+        # running after that; CREATE_NO_WINDOW avoids a console window.
+        base_flags = subprocess.CREATE_NEW_PROCESS_GROUP | getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
+        kwargs["creationflags"] = base_flags | getattr(subprocess, "CREATE_BREAKAWAY_FROM_JOB", 0x01000000)
     else:
         kwargs["start_new_session"] = True
 
     try:
-        process = subprocess.Popen(command, **kwargs)
+        try:
+            process = subprocess.Popen(command, **kwargs)
+        except PermissionError:
+            if os.name != "nt":
+                raise
+            # Breaking away from the job is not allowed here; start normally.
+            kwargs["creationflags"] = base_flags
+            process = subprocess.Popen(command, **kwargs)
     except Exception as exc:
         log.close()
         return {"ok": False, "state": "error", "error": f"Could not start translator: {exc}"}
@@ -202,7 +238,6 @@ def start_server(port: int) -> Dict[str, Any]:
             "state": "starting",
             "port": port,
             "pid": process.pid,
-            "warning": "The translator is still starting. Press Refresh in a moment.",
         }
 
     data = health(port)
@@ -213,7 +248,6 @@ def start_server(port: int) -> Dict[str, Any]:
             "state": "starting",
             "port": port,
             "pid": pid,
-            "warning": "The local port is open but the health check is not ready yet.",
             "log": log_tail(),
         }
 
@@ -222,6 +256,7 @@ def start_server(port: int) -> Dict[str, Any]:
         "state": "running",
         "port": port,
         "pid": pid,
+        "version": data.get("version", ""),
         "provider": data.get("provider", ""),
         "model": data.get("model", ""),
         "providerError": data.get("error", ""),
@@ -247,7 +282,10 @@ def stop_server() -> Dict[str, Any]:
         }
 
     try:
-        os.kill(pid, signal.SIGTERM)
+        if os.name == "nt":
+            subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True, timeout=10)
+        else:
+            os.kill(pid, signal.SIGTERM)
     except Exception as exc:
         return {"ok": False, "state": "error", "error": f"Could not stop translator: {exc}"}
 
@@ -259,7 +297,7 @@ def stop_server() -> Dict[str, Any]:
         time.sleep(0.1)
 
     try:
-        os.kill(pid, signal.SIGKILL)
+        os.kill(pid, getattr(signal, "SIGKILL", signal.SIGTERM))
     except Exception:
         pass
     time.sleep(0.2)
@@ -276,6 +314,7 @@ def status(port: int) -> Dict[str, Any]:
             "state": "running",
             "port": port,
             "pid": pid,
+            "version": data.get("version", ""),
             "provider": data.get("provider", ""),
             "model": data.get("model", ""),
             "providerError": data.get("error", ""),
@@ -298,7 +337,10 @@ def dispatch(message: Dict[str, Any]) -> Dict[str, Any]:
         port = 8766
 
     if command == "start":
-        return start_server(port)
+        phone_code = str(message.get("phoneCode") or "").strip()
+        if phone_code and not all(ch.isalnum() or ch == "-" for ch in phone_code):
+            phone_code = ""
+        return start_server(port, phone_code[:32])
     if command == "stop":
         return stop_server()
     if command == "status":

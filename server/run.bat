@@ -1,9 +1,10 @@
 @echo off
+rem For developers: runs the translator in this window (instead of the Start button).
 setlocal
-cd /d "%~dp0"
-
-if exist ".venv\Scripts\python.exe" (
-  ".venv\Scripts\python.exe" server.py %*
+set "RUNTIME=%LOCALAPPDATA%\DualSubtitles"
+if exist "%RUNTIME%\.venv\Scripts\python.exe" (
+  "%RUNTIME%\.venv\Scripts\python.exe" "%RUNTIME%\server.py" %*
 ) else (
-  python server.py %*
+  echo Run "Install on Windows.bat" first.
+  pause
 )

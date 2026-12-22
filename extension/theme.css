@@ -1,62 +1,66 @@
 /* Dual Subs theme: Frutiger Aero (sky, glass, water, gloss, a little green).
- * Shared by the toolbar panel (popup) and the welcome/help page.
- * Light mode = bright sky. Dark mode = deep ocean night with aqua glow. */
+ * Shared by the panel, the welcome page and the Add subtitles window.
+ * Light mode = bright, airy sky. Dark mode = evening sea with an aqua glow. */
 
 :root {
   color-scheme: light;
-  --sky-top: #8fd3ff;
-  --sky-bottom: #e9f8ff;
-  --grass: rgba(120, 214, 90, .35);
-  --card: rgba(255, 255, 255, .62);
-  --card-solid: #f4fbff;
-  --card-edge: rgba(255, 255, 255, .95);
-  --card-line: #a9d8f2;
-  --text: #0d3550;
-  --muted: #3f6a85;
-  --accent: #0a7fc2;
-  --accent-hi: #5cc8ff;
-  --accent-soft: rgba(196, 234, 255, .75);
-  --accent2: #2f9e2f;
-  --accent2-soft: rgba(214, 245, 200, .8);
-  --ok: #138a3e;
+  --sky-top: #c2e8ff;
+  --sky-bottom: #f7fcff;
+  --grass: rgba(150, 225, 120, .28);
+  --card: rgba(255, 255, 255, .74);
+  --card-solid: #f8fcff;
+  --card-edge: rgba(255, 255, 255, .98);
+  --card-line: #c4e3f5;
+  --text: #13405e;
+  --muted: #4f7690;
+  --accent: #0b86cc;
+  --accent-hi: #7fd4ff;
+  --accent-soft: rgba(214, 240, 255, .85);
+  --accent2: #3aa53a;
+  --accent2-soft: rgba(225, 248, 214, .9);
+  --ok: #178f44;
   --warn: #b86400;
   --bad: #c8283e;
-  --idle: #9db4c4;
+  --idle: #b3c7d4;
   --focus: #ff9a1f;
-  --shadow: 0 1px 0 rgba(255, 255, 255, .9) inset, 0 6px 18px rgba(20, 90, 140, .18);
-  --field: rgba(255, 255, 255, .8);
-  --field-edge: #9ccfeb;
-  --gloss: linear-gradient(180deg, rgba(255, 255, 255, .85), rgba(255, 255, 255, .12)) center 2px / 88% 48% no-repeat;
+  --shadow: 0 1px 0 rgba(255, 255, 255, .95) inset, 0 6px 18px rgba(40, 120, 170, .14);
+  --field: rgba(255, 255, 255, .9);
+  --field-edge: #b4dbf0;
+  --button: linear-gradient(180deg, #6dcdfa 0%, #26a0e2 52%, #1289d0 53%, #34aeea 100%);
+  --button-edge: rgba(0, 90, 150, .45);
+  --gloss: linear-gradient(180deg, rgba(255, 255, 255, .9), rgba(255, 255, 255, .15)) center 2px / 88% 48% no-repeat;
   --title-font: "Segoe UI", "Frutiger", "Myriad Pro", "Helvetica Neue", "Lucida Grande", ui-sans-serif, sans-serif;
   --body-font: "Segoe UI", "Frutiger", "Lucida Grande", "Helvetica Neue", ui-sans-serif, sans-serif;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    color-scheme: dark;
-    --sky-top: #031a33;
-    --sky-bottom: #0a3d5e;
-    --grass: rgba(60, 170, 90, .22);
-    --card: rgba(14, 52, 82, .6);
-    --card-solid: #0f3555;
-    --card-edge: rgba(140, 215, 255, .35);
-    --card-line: #2a6688;
-    --text: #e6f6ff;
-    --muted: #a7cbe0;
-    --accent: #45c1ff;
-    --accent-hi: #9fe1ff;
-    --accent-soft: rgba(40, 120, 170, .45);
-    --accent2: #8be36b;
-    --accent2-soft: rgba(60, 130, 60, .35);
-    --ok: #6ff0a0;
-    --warn: #ffc066;
-    --bad: #ff8a9a;
-    --idle: #5d7f96;
-    --focus: #ffb347;
-    --shadow: 0 1px 0 rgba(160, 225, 255, .25) inset, 0 8px 22px rgba(0, 0, 0, .4);
-    --field: rgba(5, 30, 50, .6);
-    --field-edge: #2f6f93;
-  }
+/* Dark mode: set by theme.js as <html data-theme="dark">, following the
+ * computer's setting unless the user picked Light or Dark in the panel. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --sky-top: #0d3150;
+  --sky-bottom: #1a5a82;
+  --grass: rgba(80, 190, 110, .22);
+  --card: rgba(28, 80, 118, .55);
+  --card-solid: #1b4a6c;
+  --card-edge: rgba(160, 225, 255, .38);
+  --card-line: #3a7ca3;
+  --text: #ecf8ff;
+  --muted: #b3d5ea;
+  --accent: #5ccbff;
+  --accent-hi: #aee6ff;
+  --accent-soft: rgba(60, 140, 190, .42);
+  --accent2: #94e676;
+  --accent2-soft: rgba(70, 140, 70, .35);
+  --ok: #78f0a8;
+  --warn: #ffc066;
+  --bad: #ff8a9a;
+  --idle: #6d8fa6;
+  --focus: #ffb347;
+  --shadow: 0 1px 0 rgba(170, 230, 255, .28) inset, 0 8px 22px rgba(0, 20, 40, .35);
+  --field: rgba(12, 50, 80, .55);
+  --field-edge: #4287b0;
+  --button: linear-gradient(180deg, #5cc6f7 0%, #1d93d6 52%, #107fc2 53%, #2aa3e2 100%);
+  --button-edge: rgba(170, 230, 255, .45);
 }
 
 * { box-sizing: border-box; }
@@ -113,13 +117,11 @@ a { color: var(--accent); }
   filter: drop-shadow(0 1px 0 rgba(255, 255, 255, .85));
 }
 .wordmark b { font-weight: 700; }
-@media (prefers-color-scheme: dark) {
-  .wordmark {
-    background: linear-gradient(180deg, #d4f2ff 0%, #6fd0ff 55%, #9be87a 100%);
-    -webkit-background-clip: text;
-    background-clip: text;
-    filter: drop-shadow(0 0 8px rgba(80, 190, 255, .45));
-  }
+[data-theme="dark"] .wordmark {
+  background: linear-gradient(180deg, #e2f6ff 0%, #86d8ff 55%, #a8ec8a 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  filter: drop-shadow(0 0 8px rgba(80, 190, 255, .45));
 }
 
 /* Cards ----------------------------------------------------------------- */
@@ -135,63 +137,158 @@ a { color: var(--accent); }
   -webkit-backdrop-filter: blur(14px) saturate(1.3);
   backdrop-filter: blur(14px) saturate(1.3);
 }
-@media (prefers-color-scheme: dark) {
-  .card {
-    background:
-      linear-gradient(180deg, rgba(150, 220, 255, .14), rgba(150, 220, 255, 0) 40%),
-      var(--card);
-  }
+[data-theme="dark"] .card {
+  background:
+    linear-gradient(180deg, rgba(170, 230, 255, .16), rgba(170, 230, 255, 0) 40%),
+    var(--card);
 }
 
-/* Glossy buttons (the 2000s "candy" look) ------------------------------- */
+/* Buttons in the Windows Vista / 7 style -------------------------------
+ * Slightly rounded rectangles, a glassy top half, a white inner rim, a soft
+ * blue glow on hover and a "pressed-in" blue when clicked or selected.
+ * The same face is used for toggle groups (.segmented, .tabs) via --win-*. */
+:root {
+  --win-face: linear-gradient(180deg, #f6f6f6 0%, #ededed 49%, #dddddd 50%, #cfcfcf 100%);
+  --win-face-hover: linear-gradient(180deg, #eaf6fd 0%, #d9f0fc 49%, #bee6fd 50%, #a7d9f5 100%);
+  --win-face-pressed: linear-gradient(180deg, #e5f4fc 0%, #c4e5f6 49%, #98d1ef 50%, #68b3db 100%);
+  --win-edge: #8a8a8a;
+  --win-edge-hover: #3c7fb1;
+  --win-edge-pressed: #2c628b;
+  --win-text: #111;
+  --win-rim: inset 0 0 0 1px rgba(255, 255, 255, .75);
+  --win-blue: linear-gradient(180deg, #a8dcfb 0%, #6cbdf0 49%, #2f93dd 50%, #4fb0ec 100%);
+  --win-blue-hover: linear-gradient(180deg, #bfe6fd 0%, #84cbf5 49%, #44a4e8 50%, #68c0f3 100%);
+  --win-blue-edge: #1e5f95;
+  --win-green: linear-gradient(180deg, #c4f2a0 0%, #8fd85f 49%, #4ead22 50%, #6cc63c 100%);
+  --win-green-hover: linear-gradient(180deg, #d4f7b8 0%, #a3e477 49%, #5fbf30 50%, #7fd44e 100%);
+  --win-green-edge: #2e6e12;
+}
+:root[data-theme="dark"] {
+  --win-face: linear-gradient(180deg, rgba(255, 255, 255, .26) 0%, rgba(255, 255, 255, .15) 49%, rgba(255, 255, 255, .05) 50%, rgba(255, 255, 255, .12) 100%);
+  --win-face-hover: linear-gradient(180deg, rgba(140, 215, 255, .45) 0%, rgba(110, 195, 245, .32) 49%, rgba(60, 150, 215, .28) 50%, rgba(90, 180, 235, .38) 100%);
+  --win-face-pressed: linear-gradient(180deg, rgba(110, 200, 250, .55) 0%, rgba(80, 175, 235, .45) 49%, rgba(30, 120, 190, .5) 50%, rgba(60, 150, 215, .55) 100%);
+  --win-edge: rgba(200, 235, 255, .5);
+  --win-edge-hover: #8fd6ff;
+  --win-edge-pressed: #b5e5ff;
+  --win-text: #f2faff;
+  --win-rim: inset 0 0 0 1px rgba(255, 255, 255, .18);
+}
+
 .glossy {
   position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  min-height: 34px;
-  padding: 7px 16px;
-  border: 1px solid rgba(0, 60, 110, .55);
-  border-radius: 999px;
-  background:
-    var(--gloss),
-    radial-gradient(ellipse 70% 45% at 50% 105%, rgba(160, 240, 255, .9), transparent 70%),
-    linear-gradient(180deg, #2fb0ee 0%, #0a7cc4 52%, #06609e 53%, #0a86c8 100%);
+  min-height: 32px;
+  padding: 6px 18px;
+  border: 1px solid var(--win-blue-edge);
+  border-radius: 4px;
+  background: var(--win-blue);
   color: #fff;
   font: 600 14px/1.1 var(--body-font);
   text-decoration: none;
-  text-shadow: 0 1px 2px rgba(0, 40, 80, .6);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .6), 0 3px 8px rgba(0, 80, 140, .35);
+  text-shadow: 0 1px 2px rgba(0, 40, 80, .55);
+  box-shadow: var(--win-rim), 0 1px 3px rgba(0, 50, 100, .3);
   cursor: pointer;
-  transition: transform .08s ease, filter .12s ease;
+  transition: background .12s ease, box-shadow .12s ease;
 }
-.glossy:hover { filter: brightness(1.06) saturate(1.05); }
-.glossy:active { transform: translateY(1px); }
-.glossy:disabled { cursor: default; filter: grayscale(.45) opacity(.75); }
+.glossy:hover {
+  background: var(--win-blue-hover);
+  box-shadow: var(--win-rim), 0 0 8px rgba(80, 180, 255, .75);
+}
+.glossy:active {
+  background: var(--win-face-pressed);
+  border-color: var(--win-edge-pressed);
+  color: #0b2e4a;
+  text-shadow: none;
+  box-shadow: inset 0 1px 3px rgba(0, 40, 80, .45);
+}
+.glossy:disabled {
+  cursor: default;
+  background: var(--win-face);
+  border-color: #b5b5b5;
+  color: #8d8d8d;
+  text-shadow: none;
+  box-shadow: none;
+}
 
-/* "Pearl" button: silver-white glass with dark text */
+/* Plain Windows button: light gray glass with dark text */
 .glossy.secondary {
-  border-color: rgba(40, 100, 140, .45);
-  background:
-    var(--gloss),
-    linear-gradient(180deg, #ffffff 0%, #e6f3fb 50%, #cfe5f3 51%, #e9f6ff 100%);
-  color: #0d3550;
-  text-shadow: 0 1px 0 rgba(255, 255, 255, .9);
-  box-shadow: inset 0 1px 0 #fff, 0 2px 6px rgba(0, 70, 120, .2);
+  border-color: var(--win-edge);
+  background: var(--win-face);
+  color: var(--win-text);
+  text-shadow: none;
 }
+.glossy.secondary:hover {
+  border-color: var(--win-edge-hover);
+  background: var(--win-face-hover);
+  color: var(--win-text);
+}
+:root[data-theme="dark"] .glossy.secondary:active { color: var(--win-text); }
+
 .glossy.green {
-  border-color: rgba(20, 90, 20, .6);
-  background:
-    var(--gloss),
-    radial-gradient(ellipse 70% 45% at 50% 105%, rgba(220, 255, 170, .9), transparent 70%),
-    linear-gradient(180deg, #7ed957 0%, #3a9e22 52%, #2a8414 53%, #45b02a 100%);
-  text-shadow: 0 1px 2px rgba(10, 60, 0, .65);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .6), 0 3px 8px rgba(30, 110, 20, .35);
+  border-color: var(--win-green-edge);
+  background: var(--win-green);
+  text-shadow: 0 1px 2px rgba(10, 60, 0, .6);
 }
-.glossy.small { min-height: 28px; padding: 5px 12px; font-size: 12.5px; }
+.glossy.green:hover {
+  background: var(--win-green-hover);
+  box-shadow: var(--win-rim), 0 0 8px rgba(120, 220, 80, .75);
+}
+.glossy.small { min-height: 26px; padding: 4px 12px; font-size: 12.5px; }
 .glossy.full { display: flex; width: 100%; }
 .fold > .glossy.full { width: calc(100% - 24px); }
+
+/* Toggle groups (Look & feel options, tabs): a row of joined Windows buttons */
+.win-group {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 0;
+  padding: 0;
+  border: 1px solid var(--win-edge);
+  border-radius: 4px;
+  background: var(--win-face);
+  box-shadow: var(--win-rim), 0 1px 2px rgba(0, 40, 80, .12);
+  overflow: hidden;
+}
+.win-group > button {
+  min-height: 28px;
+  padding: 4px 8px;
+  border: 0;
+  border-left: 1px solid var(--win-edge);
+  border-radius: 0;
+  background: transparent;
+  color: var(--win-text);
+  font: 600 12.5px/1.1 var(--body-font);
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.win-group > button:first-child { border-left: 0; }
+.win-group > button:hover { background: var(--win-face-hover); }
+.win-group > button[aria-checked="true"],
+.win-group > button[aria-selected="true"] {
+  background: var(--win-face-pressed);
+  color: #0b2e4a;
+  box-shadow: inset 0 1px 3px rgba(0, 40, 80, .4);
+}
+:root[data-theme="dark"] .win-group > button[aria-checked="true"],
+:root[data-theme="dark"] .win-group > button[aria-selected="true"] { color: #fff; }
+
+/* Small square Windows button (swap ⇄, Help) */
+.win-button {
+  border: 1px solid var(--win-edge);
+  border-radius: 4px;
+  background: var(--win-face);
+  color: var(--win-text);
+  box-shadow: var(--win-rim);
+  cursor: pointer;
+}
+.win-button:hover { border-color: var(--win-edge-hover); background: var(--win-face-hover); }
+.win-button:active { border-color: var(--win-edge-pressed); background: var(--win-face-pressed); }
 
 .text-button {
   border: 0;

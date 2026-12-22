@@ -6,7 +6,7 @@
 
   const { DEFAULTS, normalize } = globalThis.DualSubsCommon;
 
-  const syncStore = {
+  const initial = {
     settings: normalize({
       ...DEFAULTS,
       enabled: true,
@@ -16,6 +16,7 @@
     }),
   };
   const localStore = {
+    settings: initial.settings,
     manualSelectors: {},
   };
 
@@ -117,7 +118,7 @@
       },
     },
     storage: {
-      sync: area('sync', syncStore),
+      sync: area('sync', {}),
       local: area('local', localStore),
       onChanged: {
         addListener(listener) {
@@ -138,7 +139,7 @@
   };
 
   globalThis.testSettings = (patch) => {
-    syncStore.settings = normalize({ ...syncStore.settings, ...patch });
-    return globalThis.browser.storage.sync.set({ settings: syncStore.settings });
+    const settings = normalize({ ...localStore.settings, ...patch });
+    return globalThis.browser.storage.local.set({ settings });
   };
 })();

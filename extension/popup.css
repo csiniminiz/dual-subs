@@ -4,6 +4,29 @@ body.popup {
   width: 360px;
   padding: 12px 12px 10px;
 }
+/* Firefox for Android shows the panel as a full page: use the screen width
+ * (phone portrait, landscape, tablets, split screen) and bigger touch targets. */
+body.popup.android {
+  width: auto;
+  max-width: 620px;
+  margin: 0 auto;
+  padding: 14px 14px 18px;
+  font-size: 14px;
+}
+body.android .glossy { min-height: 40px; }
+body.android .glossy.small { min-height: 36px; padding: 6px 14px; }
+body.android .glossy.big { min-height: 48px; }
+body.android .win-group > button { min-height: 38px; font-size: 13.5px; }
+body.android .fold summary { padding: 14px 14px; font-size: 15px; }
+body.android .toggle-row { padding-top: 10px; }
+body.android .shortcut { display: none; }
+body.android #phone-fold { display: none; }
+@media (min-width: 700px) {
+  /* Landscape phones and tablets: two columns so less scrolling is needed. */
+  body.popup.android { max-width: 980px; }
+  body.android main { grid-template-columns: 1fr 1fr; align-items: start; }
+  body.android main > .fold { grid-column: span 1; }
+}
 
 .header {
   display: flex;
@@ -21,18 +44,11 @@ body.popup {
 }
 .help-link {
   flex: 0 0 auto;
-  padding: 4px 11px;
-  border: 1px solid var(--field-edge);
-  border-radius: 999px;
-  background: linear-gradient(180deg, rgba(255, 255, 255, .95), rgba(225, 242, 252, .85));
-  box-shadow: inset 0 1px 0 #fff, 0 1px 3px rgba(0, 70, 120, .18);
-  color: var(--accent);
-  font-weight: 700;
+  padding: 4px 12px;
+  font-weight: 600;
   font-size: 12px;
   text-decoration: none;
 }
-.help-link:hover { border-color: var(--accent); }
-@media (prefers-color-scheme: dark) { .help-link { color: #0a6fb0; } }
 
 main { display: grid; gap: 10px; }
 
@@ -54,7 +70,7 @@ main { display: grid; gap: 10px; }
   border-radius: 50%;
   background:
     radial-gradient(circle at 50% 25%, rgba(255, 255, 255, .9) 0 3px, rgba(255, 255, 255, 0) 7px),
-    radial-gradient(circle at 50% 100%, #8fe3ff, #0a7cc4 70%);
+    radial-gradient(circle at 50% 100%, #a6e8ff, #1b95d8 70%);
   color: #fff;
   font-size: 12.5px;
   font-weight: 700;
@@ -115,51 +131,17 @@ main { display: grid; gap: 10px; }
 .lang-field select:hover { border-color: var(--accent); }
 .swap {
   width: 32px; height: 32px;
-  border: 1px solid var(--field-edge);
-  border-radius: 50%;
-  background: radial-gradient(circle at 50% 20%, #fff 0 6px, #dff1fc 14px, #bfe0f3);
-  box-shadow: 0 1px 3px rgba(0, 70, 120, .25);
   color: var(--accent);
   font: 700 16px/1 var(--body-font);
   cursor: pointer;
 }
-.swap:hover { border-color: var(--accent); background: var(--accent-soft); }
 
 .label { margin: 10px 0 5px; font-weight: 700; font-size: 12.5px; }
 .hint { margin: 5px 0 0; color: var(--muted); font-size: 11.5px; }
 .hint:empty { display: none; }
 .body { margin: 0 0 8px; font-size: 12.5px; }
 
-.segmented {
-  display: grid;
-  gap: 3px;
-  padding: 3px;
-  border: 1px solid var(--field-edge);
-  border-radius: 999px;
-  background: var(--field);
-}
-.segmented.two { grid-template-columns: 1fr 1fr; }
-.segmented.three { grid-template-columns: 1fr 1fr 1fr; }
-.segmented button {
-  min-height: 28px;
-  padding: 4px 6px;
-  border: 0;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--muted);
-  font: 700 12px/1.1 var(--body-font);
-  cursor: pointer;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.segmented button:hover { color: var(--accent); }
-.segmented button[aria-checked="true"] {
-  background: var(--gloss), linear-gradient(180deg, #2fb0ee 0%, #0a7cc4 52%, #06609e 53%, #0a86c8 100%);
-  color: #fff;
-  text-shadow: 0 1px 2px rgba(0, 40, 80, .6);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .5), 0 1px 3px rgba(0, 70, 120, .3);
-}
+.segmented.two, .segmented.three { width: auto; }
 
 .pack {
   display: flex;
@@ -242,10 +224,11 @@ main { display: grid; gap: 10px; }
   justify-items: center;
   gap: 3px;
   padding: 5px 2px;
-  border: 1px solid var(--field-edge);
-  border-radius: 12px;
-  background: var(--field);
-  color: var(--text);
+  border: 1px solid var(--win-edge);
+  border-radius: 4px;
+  background: var(--win-face);
+  box-shadow: var(--win-rim);
+  color: var(--win-text);
   font: 600 11px/1.1 var(--body-font);
   cursor: pointer;
 }
@@ -255,26 +238,31 @@ main { display: grid; gap: 10px; }
   background: linear-gradient(90deg, var(--a) 50%, var(--b) 50%);
   box-shadow: 0 0 0 1px rgba(0, 0, 0, .25);
 }
-.swatch[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); box-shadow: 0 0 0 2px var(--accent); }
+.swatch:hover { border-color: var(--win-edge-hover); background: var(--win-face-hover); }
+.swatch[aria-pressed="true"] { border-color: var(--win-edge-pressed); background: var(--win-face-pressed); box-shadow: inset 0 1px 3px rgba(0, 40, 80, .4); color: #0b2e4a; }
+[data-theme="dark"] .swatch[aria-pressed="true"] { color: #fff; }
 
 .color-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
 .color-field {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 4px 8px 4px 4px;
-  border: 1px solid var(--field-edge);
-  border-radius: 999px;
-  background: var(--field);
+  padding: 3px 8px 3px 3px;
+  border: 1px solid var(--win-edge);
+  border-radius: 4px;
+  background: var(--win-face);
+  box-shadow: var(--win-rim);
+  color: var(--win-text);
   font-weight: 600;
   font-size: 12px;
   cursor: pointer;
 }
+.color-field:hover { border-color: var(--win-edge-hover); background: var(--win-face-hover); }
 .color-field input {
-  width: 26px; height: 26px;
+  width: 26px; height: 22px;
   padding: 0;
-  border: 2px solid #fff;
-  border-radius: 50%;
+  border: 1px solid #fff;
+  border-radius: 2px;
   background: none;
   cursor: pointer;
   box-shadow: 0 0 0 1px var(--field-edge);
@@ -388,3 +376,32 @@ main { display: grid; gap: 10px; }
 .timing { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .timing-label { font-weight: 600; font-size: 12px; color: var(--muted); }
 .offset { min-width: 52px; text-align: center; font-weight: 700; color: var(--accent); }
+
+/* Android: connect to the computer */
+.remote { margin-bottom: 10px; }
+.remote .field { margin-top: 8px; }
+.remote .field input { font-family: var(--body-font); font-size: 15px; font-weight: 600; letter-spacing: .02em; }
+.remote-line {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 10px;
+  font-size: 12.5px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+#remote-message.bad { color: var(--bad); font-weight: 600; }
+.remote-line .text-button { flex: 0 0 auto; white-space: nowrap; }
+
+/* Desktop: pairing details for the phone */
+.phone-info {
+  margin-top: 10px;
+  padding: 10px;
+  border: 1px solid var(--card-line);
+  border-radius: 10px;
+  background: var(--accent-soft);
+}
+.pairing { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0 0 8px; }
+.pairing dt { color: var(--muted); font-weight: 600; }
+.pairing dd { margin: 0; font: 700 16px/1.3 ui-monospace, Menlo, Consolas, monospace; letter-spacing: .04em; overflow-wrap: anywhere; }

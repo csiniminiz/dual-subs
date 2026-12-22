@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Dual Subs</title>
+  <script src="theme.js"></script>
   <link rel="stylesheet" href="theme.css">
   <link rel="stylesheet" href="popup.css">
 </head>
@@ -14,7 +15,7 @@
       <h1 class="wordmark"><b>Dual</b>Subs</h1>
       <p class="tagline">two languages · one screen</p>
     </div>
-    <a class="help-link" href="welcome.html" target="_blank" rel="noopener" title="Open the setup guide and help">Help</a>
+    <a class="help-link win-button" href="welcome.html" target="_blank" rel="noopener" title="Open the setup guide and help">Help</a>
   </header>
 
   <main>
@@ -29,6 +30,25 @@
           <span id="status-detail"></span>
         </div>
       </div>
+
+      <!-- Firefox for Android: connect to the translator on the computer -->
+      <div id="remote-box" class="remote" hidden>
+        <p class="body">On a phone, Dual Subs uses the translator on <strong>your computer</strong>, over your home WiFi. On the computer, open the Dual Subs panel, go to <strong>Use on your phone</strong> and turn it on. Then type what it shows:</p>
+        <label class="field">
+          <span>Computer address</span>
+          <input id="remote-address" type="text" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="192.168.1.23:8766">
+        </label>
+        <label class="field">
+          <span>Pairing code</span>
+          <input id="remote-code" type="text" autocapitalize="characters" autocomplete="off" spellcheck="false" maxlength="9" placeholder="ABCD-2345">
+        </label>
+        <button id="remote-connect" class="glossy full" type="button">Connect</button>
+        <p id="remote-message" class="hint" role="status"></p>
+      </div>
+      <p id="remote-connected" class="remote-line" hidden>
+        <span id="remote-connected-text">Connected to your computer</span>
+        <button id="remote-change" class="text-button" type="button">Change</button>
+      </p>
 
       <button id="translator-toggle" class="glossy big" type="button">Start</button>
 
@@ -47,7 +67,7 @@
           <span class="sr-only">First language</span>
           <select id="lang-a"></select>
         </label>
-        <button id="swap" class="swap" type="button" title="Swap the two languages" aria-label="Swap the two languages">⇄</button>
+        <button id="swap" class="swap win-button" type="button" title="Swap the two languages" aria-label="Swap the two languages">⇄</button>
         <label class="lang-field">
           <span class="sr-only">Second language</span>
           <select id="lang-b"></select>
@@ -56,7 +76,7 @@
       <p class="hint">Subtitles in one language are translated into the other.</p>
 
       <p class="label" id="source-label">The video's subtitles are in…</p>
-      <div class="segmented three" role="radiogroup" aria-labelledby="source-label">
+      <div class="segmented three win-group" role="radiogroup" aria-labelledby="source-label">
         <button type="button" role="radio" data-source="auto">Not sure</button>
         <button type="button" role="radio" data-source="a" id="source-a">Deutsch</button>
         <button type="button" role="radio" data-source="b" id="source-b">English</button>
@@ -89,7 +109,7 @@
       <div class="not-showing">
         <p class="label">This video has no subtitles?</p>
         <button id="add-subs" class="glossy small secondary" type="button">Add subtitles…</button>
-        <p class="hint">Search OpenSubtitles or use a subtitle file.</p>
+        <p class="hint">Find them on opensubtitles.org or use your own file.</p>
       </div>
 
       <div class="not-showing">
@@ -106,6 +126,15 @@
     <details class="card fold">
       <summary><span aria-hidden="true">🫧</span> Look &amp; feel</summary>
 
+      <p class="label" id="theme-label">Colors of this panel</p>
+      <div class="segmented three win-group" role="radiogroup" aria-labelledby="theme-label">
+        <button type="button" role="radio" data-theme-choice="auto">Auto</button>
+        <button type="button" role="radio" data-theme-choice="light">☀ Light</button>
+        <button type="button" role="radio" data-theme-choice="dark">☾ Dark</button>
+      </div>
+      <p class="hint">Auto follows your computer's light or dark setting.</p>
+
+      <p class="label">Subtitles on the video</p>
       <div class="preview" id="preview" aria-hidden="true">
         <div class="preview-stack" id="preview-stack">
           <div class="preview-original" id="preview-original">Hallo, wie geht's?</div>
@@ -143,7 +172,7 @@
       </div>
 
       <p class="label" id="order-label">Which line goes on top?</p>
-      <div class="segmented two" role="radiogroup" aria-labelledby="order-label">
+      <div class="segmented two win-group" role="radiogroup" aria-labelledby="order-label">
         <button type="button" role="radio" data-order="source-top">Original</button>
         <button type="button" role="radio" data-order="translation-top">Translation</button>
       </div>
@@ -165,6 +194,28 @@
       </label>
     </details>
 
+    <!-- Phone access (desktop only) ------------------------------------------->
+    <details id="phone-fold" class="card fold">
+      <summary><span aria-hidden="true">📱</span> Use on your phone</summary>
+      <p class="body">Use Dual Subs in Firefox on your Android phone or tablet. It uses this computer's translator over your home WiFi. Nothing goes to the internet.</p>
+      <label class="toggle-row">
+        <span>
+          <strong>Let my phone use this translator</strong>
+          <small>Works while Dual Subs is started here and both are on the same WiFi.</small>
+        </span>
+        <input id="phone-toggle" type="checkbox" class="toggle">
+      </label>
+      <div id="phone-info" class="phone-info" hidden>
+        <p class="body">On your phone, open the Dual Subs panel and type:</p>
+        <dl class="pairing">
+          <dt>Address</dt><dd id="phone-address">—</dd>
+          <dt>Code</dt><dd id="phone-code">—</dd>
+        </dl>
+        <p id="phone-note" class="hint"></p>
+        <button id="phone-newcode" class="glossy small secondary" type="button">Make a new code</button>
+      </div>
+    </details>
+
     <!-- Troubleshooting ----------------------------------------------------->
     <details class="card fold">
       <summary><span aria-hidden="true">🔧</span> Troubleshooting</summary>
@@ -183,7 +234,7 @@
   </main>
 
   <footer class="footer">
-    <span>Shortcut: <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>D</kbd></span>
+    <span class="shortcut">Shortcut: <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>D</kbd></span>
     <span id="version">v0.4.0</span>
   </footer>
 

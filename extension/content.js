@@ -194,6 +194,8 @@
   // look-ahead translation can use it unchanged.
   let loadedSubs = null;
 
+  let loadedTimer = 0;
+
   let host = null;
   let shadow = null;
   let originalEl = null;
@@ -218,6 +220,7 @@
       hiddenForSync: false,
       previousContext: '',
       nextContext: '',
+      secondOnly: false,
     };
   }
 
@@ -246,10 +249,10 @@
   }
 
   async function loadSettings() {
-    if (!API || !API.storage || !API.storage.sync) return;
+    if (!API || !API.storage || !API.storage.local) return;
     try {
       const [sync, local] = await Promise.all([
-        API.storage.sync.get('settings'),
+        API.storage.local.get('settings'),
         API.storage.local.get('manualSelectors'),
       ]);
       settings = C.normalize(sync && sync.settings);
@@ -262,7 +265,7 @@
   function attachSettingsListeners() {
     if (!API || !API.storage || !API.storage.onChanged) return;
     API.storage.onChanged.addListener((changes, areaName) => {
-      if (areaName === 'sync' && changes.settings) {
+      if (areaName === 'local' && changes.settings) {
         const previous = settings;
         settings = C.normalize(changes.settings.newValue);
         onSettingsChanged(previous);
@@ -376,16 +379,19 @@
 
       if (message.type === 'dualsubs:subs-offset') {
         if (!loadedSubs) return { ok: false, reason: 'none' };
-        const next = typeof message.value === 'number' ? message.value : loadedSubs.offset + Number(message.delta || 0);
-        setSubsOffset(next);
+        const slotName = message.slot === 'b' ? 'b' : loadedSubs.a ? 'a' : 'b';
+        const slot = loadedSubs[slotName];
+        if (!slot) return { ok: false, reason: 'none' };
+        const next = typeof message.value === 'number' ? message.value : slot.offset + Number(message.delta || 0);
+        setSubsOffset(slotName, next);
         return { ok: true, loadedSubs: loadedSubsInfo() };
       }
 
       if (message.type === 'dualsubs:subs-clear') {
         if (!loadedSubs) return { ok: true, cleared: false };
-        clearLoadedSubtitles();
+        clearLoadedSubtitles(message.slot === 'a' || message.slot === 'b' ? message.slot : '');
         showToast('Added subtitles removed.');
-        return { ok: true, cleared: true };
+        return { ok: true, cleared: true, loadedSubs: loadedSubsInfo() };
       }
 
       if (message.type === 'dualsubs:status') {
@@ -461,12 +467,40 @@
       if (raf) return;
       raf = requestAnimationFrame(() => {
         raf = 0;
-        if (state.original) updatePosition();
+        if (overlayWanted) updatePosition();
       });
     };
 
     window.addEventListener('scroll', schedulePosition, { capture: true, passive: true });
     window.addEventListener('resize', schedulePosition, { passive: true });
+    // Phones and tablets: rotation, split screen, pinch-zoom and the browser's
+    // toolbars sliding in and out all change the visible area.
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', schedulePosition, { passive: true });
+      window.visualViewport.addEventListener('scroll', schedulePosition, { passive: true });
+    }
+    const afterRotate = () => {
+      schedulePosition();
+      // Sizes settle a moment after the rotation animation.
+      setTimeout(schedulePosition, 250);
+      setTimeout(schedulePosition, 700);
+    };
+    window.addEventListener('orientationchange', afterRotate, { passive: true });
+    if (screen.orientation && screen.orientation.addEventListener) {
+      screen.orientation.addEventListener('change', afterRotate);
+    }
+    if (typeof ResizeObserver === 'function') {
+      // The video element itself can change size (mini player, theater mode).
+      let observed = null;
+      const videoObserver = new ResizeObserver(schedulePosition);
+      setInterval(() => {
+        if (activeVideo !== observed) {
+          if (observed) videoObserver.unobserve(observed);
+          observed = activeVideo;
+          if (observed) videoObserver.observe(observed);
+        }
+      }, 1000);
+    }
 
     const onFullscreen = () => {
       if (supportsPopover && host && host.matches(':popover-open')) {
@@ -477,7 +511,7 @@
         }
       }
       setTimeout(() => {
-        if (state.original && settings.enabled) ensureOverlay();
+        if (overlayWanted && settings.enabled) ensureOverlay();
         schedulePosition();
       }, 40);
     };
@@ -485,14 +519,33 @@
     document.addEventListener('webkitfullscreenchange', onFullscreen);
 
     document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) sayHello();
       if (!document.hidden && initialized && settings.enabled) tick();
     });
+    document.addEventListener('play', sayHello, true);
+    setTimeout(sayHello, 1500);
+  }
+
+  // Tell the background page "a video is in this tab". In Firefox for Android
+  // the panel opens as its own page, so this is how it finds the video tab.
+  let helloAt = 0;
+  function sayHello() {
+    if (document.hidden || !API || !API.runtime) return;
+    const now = Date.now();
+    if (now - helloAt < 3000) return;
+    if (!getPrimaryVideo()) return;
+    helloAt = now;
+    const top = window.top === window;
+    API.runtime
+      .sendMessage({ type: 'dualsubs:hello', title: top ? document.title : '', host: top ? location.host : '' })
+      .catch(() => {});
   }
 
   function shutdown() {
     ROOT.classList.remove('dualsubs-active');
     cancelScheduledClear();
     cancelRevealFallback();
+    clearTimeout(loadedTimer);
     translationSeq += 1;
     state = emptyState();
     overlayWanted = false;
@@ -521,11 +574,18 @@
     let source = null;
     if (loadedSubs) {
       // The user chose these subtitles, so use only them (also between lines).
-      source = video ? readLoadedSource(video) : null;
+      if (video) {
+        source = readLoadedSource(video);
+        scheduleLoadedTick(video);
+        if (settings.hideNative) {
+          hideNativeTracks(video);
+          hideAdapterRoots();
+        }
+      }
     } else {
       source = readManualSource(video);
       if (!source && video) source = readTrackSource(video);
-    if (!source && video) source = readAdapterSource(video);
+      if (!source && video) source = readAdapterSource(video);
       if (!source && video && isLargeVideo(video)) source = readGenericSource(video);
     }
 
@@ -567,8 +627,16 @@
 
   function setCaption(source) {
     cancelScheduledClear();
-    ensureOverlay();
-    updatePosition();
+    // Not while a new line waits for its translation: the old one would flash.
+    if (overlayWanted) {
+      ensureOverlay();
+      updatePosition();
+    }
+
+    if (source.type === 'pair') {
+      setPairCaption(source);
+      return;
+    }
 
     const sourceLang = resolveSourceLanguage(source);
     const targetLang = C.partner(sourceLang, settings);
@@ -662,10 +730,12 @@
     if (clearCaptionTimer) return;
     // YouTube frequently removes/re-adds caption nodes between cues. Hiding
     // immediately causes a visible flash, so keep the last frame briefly.
+    // Real subtitle tracks and files have exact end times and need no such wait.
+    const exact = ['track', 'file', 'pair'].includes(state.sourceType);
     clearCaptionTimer = setTimeout(() => {
       clearCaptionTimer = 0;
       clearCaption();
-    }, 800);
+    }, exact ? 120 : 800);
   }
 
   function clearCaption() {
@@ -684,6 +754,36 @@
     overlayWanted = false;
     hideOverlay();
     emitDebug();
+  }
+
+  /** Two loaded files: show both lines as they are (no translation). */
+  function setPairCaption(source) {
+    const second = source.second || '';
+    if (
+      state.sourceType === 'pair' &&
+      state.original === source.text &&
+      state.translation === second &&
+      Boolean(state.secondOnly) === source.secondOnly
+    ) {
+      return;
+    }
+    cancelScheduledClear();
+    cancelRevealFallback();
+    activeTrack = null;
+    resetPrefetch();
+    translationSeq += 1;
+    const a = loadedSubs && loadedSubs.a;
+    const b = loadedSubs && loadedSubs.b;
+    state = {
+      ...emptyState(),
+      original: source.text,
+      translation: second,
+      secondOnly: source.secondOnly,
+      sourceLang: (a && a.lang) || settings.langA,
+      targetLang: (b && b.lang) || settings.langB,
+      sourceType: 'pair',
+    };
+    render();
   }
 
   function resolveSourceLanguage(source) {
@@ -707,7 +807,8 @@
   /** All shadow roots in this frame, refreshed at most every 1.5 s. */
   function collectShadowRoots() {
     const now = performance.now();
-    if (now - shadowScanAt < 1500) return shadowRoots;
+    // Pages without any shadow DOM are checked less often (saves battery).
+    if (now - shadowScanAt < (shadowRoots.length || now < 15000 ? 1500 : 5000)) return shadowRoots;
     shadowScanAt = now;
 
     const found = [];
@@ -960,7 +1061,10 @@
   // -------------------------------------------------------------------------
 
   function pageKey() {
-    return `${location.host}${location.pathname}`;
+    // Some sites (YouTube) keep the same path and change only the video id.
+    const query = new URLSearchParams(location.search);
+    const id = ['v', 'id', 'video', 'videoId', 'episode'].map((name) => query.get(name) || '').join('|');
+    return `${location.host}${location.pathname}|${id}`;
   }
 
   function loadSubtitles(message) {
@@ -980,73 +1084,136 @@
     if (!cues.length) return { ok: false, reason: 'empty' };
     cues.sort((a, b) => a.startTime - b.startTime);
 
+    // Slot "a" is the top/original line. A file in slot "b" is shown as the
+    // second line instead of a translation (two files, no translator needed).
+    const slotName = message.slot === 'b' ? 'b' : 'a';
+    if (!loadedSubs || loadedSubs.page !== pageKey()) loadedSubs = { page: pageKey(), a: null, b: null };
+    loadedSubs.pair = slotName === 'b' || message.pair === true;
+    if (!loadedSubs.pair) loadedSubs.b = null; // one translated file replaces a pair
     const lang = C.normalizeLang(message.lang);
-    loadedSubs = {
+    loadedSubs[slotName] = {
       name: String(message.name || 'Subtitles').slice(0, 120),
       lang: C.isSupported(lang) ? lang : '',
       cues,
       offset: 0,
-      page: pageKey(),
       track: { mode: 'showing', kind: 'subtitles', cues: cues.slice() },
     };
-    setSubsOffset(Number(message.offset) || 0, true);
+    setSubsOffset(slotName, Number(message.offset) || 0, true);
     resetPrefetch();
     state.original = '';
+    const lines = `${cues.length} subtitle ${cues.length === 1 ? 'line' : 'lines'}`;
     showToast(
       settings.enabled
-        ? `Added ${cues.length} subtitle lines ✓`
-        : `Added ${cues.length} subtitle lines. Press Start in the Dual Subs panel to see them.`
+        ? `Added ${lines} ✓`
+        : `Added ${lines}. Press Start (or Show dual subtitles) in the Dual Subs panel to see them.`
     );
     tick();
     return { ok: true, loaded: true, enabled: settings.enabled, loadedSubs: loadedSubsInfo() };
   }
 
-  function setSubsOffset(seconds, quiet) {
-    if (!loadedSubs) return;
+  function setSubsOffset(slotName, seconds, quiet) {
+    const slot = loadedSubs && loadedSubs[slotName];
+    if (!slot) return;
     const offset = Math.max(-600, Math.min(600, Math.round(seconds * 10) / 10));
-    loadedSubs.offset = offset;
+    slot.offset = offset;
     // A positive offset shows every line later.
-    loadedSubs.track.cues = loadedSubs.cues.map((cue) => ({
+    slot.track.cues = slot.cues.map((cue) => ({
       startTime: cue.startTime + offset,
       endTime: cue.endTime + offset,
       text: cue.text,
     }));
     resetPrefetch();
-    if (!quiet) showToast(`Subtitle timing: ${offset > 0 ? '+' : ''}${offset.toFixed(1)} s`);
+    if (!quiet) {
+      const which = loadedSubs.a && loadedSubs.b ? (slotName === 'a' ? 'Top line' : 'Bottom line') : 'Subtitle';
+      showToast(`${which} timing: ${offset > 0 ? '+' : ''}${offset.toFixed(1)} s`);
+    }
     if (initialized && settings.enabled) {
       state.original = '';
       tick();
     }
   }
 
-  function clearLoadedSubtitles() {
-    loadedSubs = null;
+  function clearLoadedSubtitles(slotName) {
+    if (loadedSubs && slotName && loadedSubs[slotName]) {
+      loadedSubs[slotName] = null;
+      if (!loadedSubs.a && !loadedSubs.b) loadedSubs = null;
+    } else {
+      loadedSubs = null;
+    }
     activeTrack = null;
     resetPrefetch();
     clearCaption();
     if (initialized && settings.enabled) tick();
   }
 
+  function slotInfo(slot) {
+    if (!slot) return null;
+    return { name: slot.name, lang: slot.lang, count: slot.cues.length, offset: slot.offset };
+  }
+
   function loadedSubsInfo() {
     if (!loadedSubs) return null;
+    const first = loadedSubs.a || loadedSubs.b;
     return {
-      name: loadedSubs.name,
-      lang: loadedSubs.lang,
-      count: loadedSubs.cues.length,
-      offset: loadedSubs.offset,
+      ...slotInfo(first),
+      pair: loadedSubs.pair,
+      a: slotInfo(loadedSubs.a),
+      b: slotInfo(loadedSubs.b),
     };
+  }
+
+  /** Wake up exactly when the next added line starts or ends. */
+  function scheduleLoadedTick(video) {
+    clearTimeout(loadedTimer);
+    if (!loadedSubs || video.paused || video.ended) return;
+    const now = video.currentTime;
+    let next = Infinity;
+    for (const slot of [loadedSubs.a, loadedSubs.b]) {
+      if (!slot) continue;
+      for (const cue of slot.track.cues) {
+        if (cue.startTime > now + next) break;
+        for (const time of [cue.startTime, cue.endTime]) {
+          if (time > now + 0.005) next = Math.min(next, time - now);
+        }
+      }
+    }
+    const wait = (next * 1000) / (video.playbackRate || 1);
+    if (wait < 350) loadedTimer = setTimeout(onCueChange, Math.max(4, wait + 4));
+  }
+
+  /** While added subtitles are used, the player's own must not show as well. */
+  function hideNativeTracks(video) {
+    for (const track of Array.from(video.textTracks)) {
+      if (track.mode !== 'showing' || (track.kind !== 'subtitles' && track.kind !== 'captions')) continue;
+      if (!managedTracks.has(track)) managedTracks.set(track, { wasShowing: true, originalMode: 'showing' });
+      try {
+        track.mode = 'hidden';
+      } catch {
+        // Ignore.
+      }
+    }
   }
 
   function readLoadedSource(video) {
     const now = Number.isFinite(video.currentTime) ? video.currentTime : 0;
-    const text = activeCueText(loadedSubs.track, now);
-    if (!text) return null;
+    const a = loadedSubs.a;
+    const b = loadedSubs.b;
+    const textA = a ? activeCueText(a.track, now) : '';
+    if (!loadedSubs.pair) {
+      if (!textA) return null;
+      return { type: 'file', text: textA, track: a.track, root: null, langHint: a.lang };
+    }
+    // Two files: each line comes from its own file, nothing is translated.
+    const textB = b ? activeCueText(b.track, now) : '';
+    if (!textA && !textB) return null;
     return {
-      type: 'file',
-      text,
-      track: loadedSubs.track,
+      type: 'pair',
+      text: textA || textB,
+      second: textB,
+      secondOnly: !textA,
+      track: null,
       root: null,
-      langHint: loadedSubs.lang,
+      langHint: (a && a.lang) || '',
     };
   }
 
@@ -1148,24 +1315,15 @@
 
   function readGenericSource(video) {
     const videoRect = video.getBoundingClientRect();
-    const seen = new Set();
     let best = null;
     let bestScore = 0;
 
-    for (const selector of GENERIC_CAPTION_SELECTORS) {
-      const elements = deepQueryAll(selector);
-
-      let count = 0;
-      for (const element of elements) {
-        if (count++ > 500) break;
-        if (seen.has(element)) continue;
-        seen.add(element);
-
-        const candidate = scoreGenericCandidate(element, videoRect);
-        if (candidate && candidate.score > bestScore) {
-          best = candidate;
-          bestScore = candidate.score;
-        }
+    // One combined query is much faster than one per selector.
+    for (const element of deepQueryAll(GENERIC_CAPTION_SELECTORS.join(',')).slice(0, 1500)) {
+      const candidate = scoreGenericCandidate(element, videoRect);
+      if (candidate && candidate.score > bestScore) {
+        best = candidate;
+        bestScore = candidate.score;
       }
     }
 
@@ -1502,6 +1660,8 @@
           flex-direction: column;
           width: fit-content;
           max-width: min(100%, 1200px);
+          -webkit-text-size-adjust: 100%;
+          text-size-adjust: 100%;
           margin: 0 auto;
           padding: .18em .4em .22em;
           border-radius: .35em;
@@ -1539,7 +1699,7 @@
         .translation.pending { opacity: .65; }
         .status {
           margin-top: .22em;
-          font-size: 12px;
+          font-size: max(10px, min(12px, calc(var(--ds-font-size, 28) * .5px)));
           font-weight: 500;
           line-height: 1.3;
           color: #d6f1ff;
@@ -1549,9 +1709,10 @@
           pointer-events: auto;
           margin: .38em auto 0;
           padding: .38em .9em;
-          border: 1px solid rgba(255,255,255,.85);
-          border-radius: 999px;
-          background: linear-gradient(180deg, #8ddcff 0%, #1592d8 50%, #0a72b8 51%, #1a9ae0 100%);
+          border: 1px solid #1e5f95;
+          border-radius: 4px;
+          background: linear-gradient(180deg, #a8dcfb 0%, #6cbdf0 49%, #2f93dd 50%, #4fb0ec 100%);
+          box-shadow: inset 0 0 0 1px rgba(255,255,255,.7);
           color: #fff;
           font: 700 12px/1.25 "Segoe UI", "Helvetica Neue", ui-sans-serif, -apple-system, BlinkMacSystemFont, sans-serif;
           text-shadow: none;
@@ -1610,6 +1771,7 @@
 
     originalEl.textContent = state.original;
     originalEl.lang = state.sourceLang;
+    originalEl.hidden = Boolean(state.secondOnly);
 
     const translationText = state.translation || (state.pending ? '…' : '');
     translationEl.textContent = translationText;
@@ -1680,13 +1842,27 @@
       return;
     }
 
-    const gap = Math.max(8, Math.min(72, rect.height * 0.065));
-    const left = Math.max(0, rect.left) + Math.min(rect.width * 0.02, 20);
-    const width = Math.max(100, Math.min(rect.width * 0.96, innerWidth - left));
-    const bottom = Math.max(6, innerHeight - Math.min(rect.bottom, innerHeight) + gap);
-    const font = Math.max(
-      14,
-      Math.min(settings.fontSize, Math.round(rect.width / 16), Math.round(rect.height / 12))
+    // Only the part of the video that is actually on screen counts (a phone
+    // in portrait often shows the player half scrolled away or zoomed).
+    const viewWidth = document.documentElement.clientWidth || innerWidth;
+    const viewHeight = innerHeight;
+    const visLeft = Math.max(0, rect.left);
+    const visRight = Math.min(viewWidth, rect.right);
+    const visBottom = Math.min(viewHeight, rect.bottom);
+    const visWidth = Math.max(0, visRight - visLeft);
+    const visHeight = Math.max(0, visBottom - Math.max(0, rect.top));
+
+    const gap = Math.max(6, Math.min(72, visHeight * 0.06));
+    const inset = Math.min(visWidth * 0.02, 20);
+    const left = visLeft + inset;
+    const width = Math.max(80, visWidth - inset * 2);
+    const bottom = Math.max(4, viewHeight - visBottom + gap);
+
+    // Start from the chosen size, scaled down for small players
+    // (phones, split screen, mini players).
+    let font = Math.max(
+      12,
+      Math.min(settings.fontSize, Math.round(visWidth / 15), Math.round(visHeight / 9))
     );
 
     host.style.left = `${left}px`;
@@ -1695,6 +1871,15 @@
     host.style.top = 'auto';
     host.style.right = 'auto';
     host.style.setProperty('--ds-font-size', String(font));
+
+    // Shrink further if both lines would cover too much of the picture.
+    // Never below 12 px, so it stays readable on a phone; a very long line on a
+    // tiny player may then reach a little higher up the picture instead.
+    const limit = Math.max(40, visHeight * 0.42);
+    for (let i = 0; i < 6 && font > 12 && host.offsetHeight > limit; i += 1) {
+      font = Math.max(12, Math.round(font * 0.87));
+      host.style.setProperty('--ds-font-size', String(font));
+    }
     host.style.visibility = 'visible';
   }
 
@@ -1811,9 +1996,9 @@
         const output = cleanText(response.translation || '');
         if (!output) throw new Error('The local translator returned an empty result.');
         if (response.provider) lastProvider = response.provider;
+        cacheTranslation(key, output);
         if (seq !== translationSeq || state.original !== text) return;
 
-        cacheTranslation(key, output);
         state.translation = output;
         state.pending = false;
         state.hiddenForSync = false;
@@ -2370,7 +2555,7 @@
       'transform: translateX(-50%)',
       'z-index: 2147483647',
       'padding: 10px 14px',
-      'border-radius: 9px',
+      'border-radius: 5px',
       'background: linear-gradient(180deg, #8ddcff 0%, #1592d8 50%, #0a72b8 51%, #1a9ae0 100%)',
       'border: 1px solid rgba(255,255,255,.85)',
       'box-shadow: inset 0 1px 0 rgba(255,255,255,.7), 0 8px 28px rgba(0,50,100,.45)',
@@ -2418,11 +2603,12 @@
     toast.style.cssText = [
       'position: fixed',
       'left: 50%',
-      'bottom: 22px',
+      // Top of the screen, so it never covers the subtitles at the bottom.
+      'top: max(12px, env(safe-area-inset-top, 0px))',
       'transform: translateX(-50%)',
       'z-index: 2147483647',
       'padding: 9px 13px',
-      'border-radius: 8px',
+      'border-radius: 5px',
       'background: linear-gradient(180deg, #8ddcff 0%, #1592d8 50%, #0a72b8 51%, #1a9ae0 100%)',
       'border: 1px solid rgba(255,255,255,.85)',
       'box-shadow: inset 0 1px 0 rgba(255,255,255,.7), 0 8px 24px rgba(0,50,100,.4)',

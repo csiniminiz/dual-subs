@@ -1,39 +1,32 @@
 #!/bin/sh
 # Sets up the Dual Subs helper program on macOS or Linux.
 # Safe to run again: it updates an existing install.
+#   ./install.sh                     asks which languages you want
+#   ./install.sh --languages fr,en   no questions
 cd "$(dirname "$0")" || exit 1
 
-echo
-echo "  Dual Subs setup"
-echo "  ---------------"
-echo
+usable() {  # is $1 a working Python 3.9 - 3.14?
+  command -v "$1" >/dev/null 2>&1 &&
+    "$1" -c 'import sys; sys.exit(not (3, 9) <= sys.version_info[:2] <= (3, 14))' >/dev/null 2>&1
+}
 
-if ! command -v python3 >/dev/null 2>&1; then
-  echo "Python 3 was not found."
+PY=""
+for candidate in python3 python3.13 python3.12 python3.11 python3.14 python3.10 \
+  /opt/homebrew/bin/python3 /usr/local/bin/python3 /usr/bin/python3; do
+  if usable "$candidate"; then PY="$candidate"; break; fi
+done
+
+if [ -z "$PY" ]; then
+  echo "Dual Subs needs Python (version 3.9 to 3.14), and it was not found."
   if [ "$(uname -s)" = "Darwin" ]; then
-    echo "On a Mac: open the Terminal app, type   xcode-select --install   and press Return."
-    echo "Follow the steps, then double-click the installer again."
+    # Opens Apple's "install command line developer tools" window.
+    xcode-select --install >/dev/null 2>&1
+    echo "If a window opened, click Install, wait until it is done, and run this installer again."
+    echo "Otherwise install Python 3.13 from https://www.python.org/downloads/ and run it again."
   else
-    echo "Install Python 3 with your package manager (for example: sudo apt install python3 python3-venv)."
+    echo "Install it with your package manager (for example: sudo apt install python3 python3-venv)."
   fi
   exit 1
 fi
 
-if ! python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 9) else 1)' 2>/dev/null; then
-  echo "Your Python is too old ($(python3 --version 2>&1)). Dual Subs needs Python 3.9 or newer."
-  exit 1
-fi
-
-# Extra languages to download now, e.g.:  ./install.sh fr hu
-LANGS="de,en"
-for code in "$@"; do LANGS="$LANGS,$code"; done
-
-sh server/setup.sh "$LANGS" || exit 1
-
-echo
-echo "  All done!"
-echo
-echo "  Next:"
-echo "   1. Quit Firefox completely and open it again."
-echo "   2. Click the Dual Subs icon in the toolbar and press Start."
-echo
+exec "$PY" server/install.py "$@"

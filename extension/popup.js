@@ -48,11 +48,31 @@
     serverUrl: $('server-url'),
     site: $('site'),
     version: $('version'),
+    remoteBox: $('remote-box'),
+    remoteAddress: $('remote-address'),
+    remoteCode: $('remote-code'),
+    remoteConnect: $('remote-connect'),
+    remoteMessage: $('remote-message'),
+    remoteConnected: $('remote-connected'),
+    remoteConnectedText: $('remote-connected-text'),
+    remoteChange: $('remote-change'),
+    phoneFold: $('phone-fold'),
+    phoneToggle: $('phone-toggle'),
+    phoneInfo: $('phone-info'),
+    phoneAddress: $('phone-address'),
+    phoneCode: $('phone-code'),
+    phoneNote: $('phone-note'),
+    phoneNewCode: $('phone-newcode'),
   };
+
+  let android = false;
+  let pairLoaded = false;
+  let editingRemote = false;
 
   const sourceButtons = Array.from(document.querySelectorAll('[data-source]'));
   const orderButtons = Array.from(document.querySelectorAll('[data-order]'));
   const presetButtons = Array.from(document.querySelectorAll('[data-preset]'));
+  const themeButtons = Array.from(document.querySelectorAll('[data-theme-choice]'));
 
   const PRESETS = {
     classic: { sourceColor: '#ffffff', translationColor: '#ffe082' },
@@ -87,19 +107,109 @@
 
   async function init() {
     fillLanguageMenus();
-    const stored = await API.storage.sync.get('settings');
+    const stored = await API.storage.local.get('settings');
     settings = normalize(stored.settings);
     applySettingsToUi();
 
+    try {
+      android = Boolean((await API.runtime.sendMessage({ type: 'dualsubs:platform' })).android);
+    } catch {
+      android = false;
+    }
+    document.body.classList.toggle('android', android);
+
     const tabs = await API.tabs.query({ active: true, currentWindow: true });
     activeTab = tabs && tabs[0] ? tabs[0] : null;
+    if (!activeTab || !/^https?:/i.test(activeTab.url || '')) {
+      // On Android the panel is its own page: use the video tab the add-on saw last.
+      const target = await API.runtime.sendMessage({ type: 'dualsubs:target-tab' }).catch(() => null);
+      if (target && typeof target.tabId === 'number') {
+        activeTab = { id: target.tabId, title: target.title || '', url: target.host ? `https://${target.host}/` : '' };
+      }
+    }
     const host = hostOf(activeTab && activeTab.url);
     el.site.textContent = host ? `This site: ${host}` : 'This site: —';
     el.version.textContent = `v${API.runtime.getManifest().version}`;
 
     bindEvents();
+    if (android) {
+      const remote = await API.runtime.sendMessage({ type: 'dualsubs:remote-get' }).catch(() => null);
+      if (remote && remote.address) el.remoteAddress.value = remote.address;
+    } else {
+      refreshPhone();
+    }
     await refreshStatus();
     refreshAdded();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Android: connect to the computer
+  // ---------------------------------------------------------------------------
+
+  async function connectRemote() {
+    el.remoteMessage.textContent = 'Connecting…';
+    el.remoteMessage.className = 'hint';
+    el.remoteConnect.disabled = true;
+    let result;
+    try {
+      result = await API.runtime.sendMessage({
+        type: 'dualsubs:remote-connect',
+        address: el.remoteAddress.value,
+        code: el.remoteCode.value,
+      });
+    } catch {
+      result = null;
+    }
+    el.remoteConnect.disabled = false;
+    if (result && result.ok) {
+      editingRemote = false;
+      el.remoteCode.value = '';
+      el.remoteMessage.textContent = '';
+      await refreshStatus();
+      checkPacks(false);
+      return;
+    }
+    el.remoteMessage.textContent = (result && result.error) || 'Could not connect.';
+    el.remoteMessage.className = 'hint bad';
+  }
+
+  // ---------------------------------------------------------------------------
+  // Desktop: let a phone use this translator
+  // ---------------------------------------------------------------------------
+
+  function showPhone(info) {
+    if (!info) return;
+    el.phoneToggle.checked = info.enabled;
+    el.phoneInfo.hidden = !info.enabled;
+    el.phoneCode.textContent = info.code || '—';
+    if (!info.enabled) return;
+    if (!info.running) {
+      el.phoneAddress.textContent = '—';
+      el.phoneNote.textContent = 'Press Start (step 1) so your phone can connect. The address appears then.';
+    } else if (!info.active) {
+      el.phoneAddress.textContent = '—';
+      el.phoneNote.textContent = 'Switching phone access on…';
+      setTimeout(refreshPhone, 1500);
+    } else {
+      el.phoneAddress.textContent = info.addresses.length ? info.addresses.join('  or  ') : '(no WiFi address found)';
+      el.phoneNote.textContent =
+        'If your computer asks whether Python may accept incoming connections, choose Allow. ' +
+        'Keep the code private: anyone on your WiFi with it can use this translator.';
+    }
+  }
+
+  async function refreshPhone() {
+    const info = await API.runtime.sendMessage({ type: 'dualsubs:phone-get' }).catch(() => null);
+    showPhone(info);
+  }
+
+  async function setPhone(change) {
+    el.phoneToggle.disabled = true;
+    el.phoneNewCode.disabled = true;
+    const info = await API.runtime.sendMessage({ type: 'dualsubs:phone-set', ...change }).catch(() => null);
+    el.phoneToggle.disabled = false;
+    el.phoneNewCode.disabled = false;
+    showPhone(info);
   }
 
   // ---------------------------------------------------------------------------
@@ -120,16 +230,16 @@
   }
 
   /* The popup never writes `enabled`; only the background page does. Saving
-   * is debounced so dragging a slider does not flood storage.sync. */
+   * is debounced so dragging a slider does not flood storage.local. */
   function saveSettings() {
     settings = normalize(settings);
     clearTimeout(saveTimer);
     saveTimer = setTimeout(async () => {
       saveTimer = 0;
       try {
-        const stored = await API.storage.sync.get('settings');
+        const stored = await API.storage.local.get('settings');
         const current = normalize(stored.settings);
-        await API.storage.sync.set({ settings: normalize({ ...settings, enabled: current.enabled }) });
+        await API.storage.local.set({ settings: normalize({ ...settings, enabled: current.enabled }) });
       } catch (error) {
         console.error(error);
       }
@@ -150,7 +260,14 @@
     el.serverUrl.value = settings.serverUrl;
     applyLanguageUi();
     applyOrderButtons();
+    applyThemeButtons();
     applyPreview();
+  }
+
+  function applyThemeButtons() {
+    for (const button of themeButtons) {
+      button.setAttribute('aria-checked', String(button.dataset.themeChoice === settings.theme));
+    }
   }
 
   function applyLanguageUi() {
@@ -191,6 +308,17 @@
 
   function bindEvents() {
     el.toggle.addEventListener('click', toggleTranslator);
+    el.remoteConnect.addEventListener('click', connectRemote);
+    el.remoteCode.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') connectRemote();
+    });
+    el.remoteChange.addEventListener('click', () => {
+      editingRemote = true;
+      renderPower(translator);
+      el.remoteAddress.focus();
+    });
+    el.phoneToggle.addEventListener('change', () => setPhone({ enabled: el.phoneToggle.checked }));
+    el.phoneNewCode.addEventListener('click', () => setPhone({ newCode: true }));
 
     el.langA.addEventListener('change', () => setPair(el.langA.value, settings.langB, 'a'));
     el.langB.addEventListener('change', () => setPair(settings.langA, el.langB.value, 'b'));
@@ -213,6 +341,15 @@
         settings.order = button.dataset.order;
         applyOrderButtons();
         applyPreview();
+        saveSettings();
+      });
+    }
+
+    for (const button of themeButtons) {
+      button.addEventListener('click', () => {
+        settings.theme = button.dataset.themeChoice;
+        if (globalThis.DualSubsTheme) globalThis.DualSubsTheme.set(settings.theme);
+        applyThemeButtons();
         saveSettings();
       });
     }
@@ -311,7 +448,9 @@
     if (busy) return;
     busy = true;
     clearTimeout(refreshTimer);
-    const stopping = settings.enabled && (translator.state === 'running' || translator.state === 'starting');
+    // On means "subtitles are shown": with two added files that works even
+    // while the translator is off, so Stop simply hides them again.
+    const stopping = settings.enabled && (translator.state === 'running' || translator.state === 'starting' || pairLoaded);
     renderPower({ ...translator, state: stopping ? 'stopping' : 'starting' });
 
     let response;
@@ -366,6 +505,14 @@
     const nativeMissing = status.nativeAvailable === false;
     const engineMissing = running && Boolean(status.providerError);
 
+    if (status.remote) {
+      renderRemote(status, changing);
+      return;
+    }
+    el.remoteBox.hidden = true;
+    el.remoteConnected.hidden = true;
+    el.toggle.hidden = false;
+
     let dot = 'idle';
     let title = 'Off';
     let detail = 'Press Start when you want to watch something.';
@@ -376,8 +523,8 @@
       detail = state === 'stopping' ? '' : 'The very first start can take up to 20 seconds.';
     } else if (engineMissing) {
       dot = 'warn';
-      title = 'Almost there!';
-      detail = "The translation engine isn't installed yet.";
+      title = 'The translator has a problem';
+      detail = status.providerError;
     } else if (active) {
       dot = 'ok';
       title = 'On';
@@ -391,6 +538,10 @@
       dot = 'warn';
       title = 'Ready, but paused';
       detail = 'Press the button to show dual subtitles.';
+    } else if (settings.enabled && pairLoaded) {
+      dot = 'ok';
+      title = 'On: two subtitle files';
+      detail = 'Showing your two added files. The translator is off, which is fine for this.';
     } else if (nativeMissing) {
       dot = 'bad';
       title = 'One-time setup needed';
@@ -403,17 +554,21 @@
 
     setStatus(dot, title, detail);
 
-    el.toggle.classList.toggle('green', !active && !changing);
     el.toggle.disabled = busy || changing;
+    const filesOnly = !running && settings.enabled && pairLoaded;
+    el.toggle.classList.toggle('green', !active && !changing && !filesOnly);
     if (changing) el.toggle.textContent = state === 'stopping' ? 'Switching off…' : 'Starting…';
-    else if (active) el.toggle.textContent = 'Stop';
+    else if (active || filesOnly) el.toggle.textContent = 'Stop';
     else if (running) el.toggle.textContent = 'Show dual subtitles';
     else el.toggle.textContent = 'Start';
 
-    const needsSetup = (nativeMissing && !running) || engineMissing;
+    const outdated = running && !engineMissing && status.helperOutdated === true;
+    const needsSetup = (nativeMissing && !running) || engineMissing || outdated;
     el.setupNeeded.hidden = !needsSetup;
-    if (engineMissing) {
-      el.setupText.textContent = "The helper is running, but the translation engine isn't installed. Run the installer again to fix it.";
+    if (outdated) {
+      el.setupText.textContent = 'The helper program is from another version. Run the newest installer once, then restart Firefox.';
+    } else if (engineMissing) {
+      el.setupText.textContent = 'Running the installer again usually fixes this. Then restart Firefox.';
     } else if (nativeMissing) {
       el.setupText.textContent = 'Dual Subs needs a one-time setup on this computer before it can translate. It takes about 5 minutes.';
     }
@@ -421,6 +576,36 @@
     el.serverUrl.disabled = running || changing;
 
     if (changing && !busy) refreshTimer = setTimeout(refreshStatus, 1500);
+  }
+
+  /** Firefox for Android: the translator lives on the user's computer. */
+  function renderRemote(status, changing) {
+    const connected = status.connected === true && !editingRemote;
+    const active = settings.enabled;
+    el.setupNeeded.hidden = true;
+    el.remoteBox.hidden = connected;
+    el.remoteConnected.hidden = !connected;
+    el.toggle.hidden = false;
+    el.toggle.disabled = busy || changing;
+    el.toggle.classList.toggle('green', !active);
+    el.toggle.textContent = changing ? 'One moment…' : active ? 'Hide dual subtitles' : 'Show dual subtitles';
+
+    if (connected) {
+      el.remoteConnectedText.textContent = `Connected to your computer (${status.address})`;
+      if (status.providerError) setStatus('warn', "Your computer's translator has a problem", status.providerError);
+      else if (active) setStatus('ok', 'On', 'Play a video and turn its subtitles on.');
+      else setStatus('warn', 'Connected, but paused', 'Press the button to show dual subtitles.');
+      return;
+    }
+    const noComputer = active
+      ? 'On, without a computer: add two subtitle files in step 3 (one per language).'
+      : 'Without a computer, you can still add two subtitle files in step 3, one per language.';
+    if (status.address && !editingRemote) {
+      setStatus(active ? 'warn' : 'bad', "Can't reach your computer", `${status.error || ''} ${noComputer}`.trim());
+      if (!el.remoteAddress.value) el.remoteAddress.value = status.address;
+    } else {
+      setStatus(active ? 'warn' : 'idle', active ? 'On (no computer connected)' : 'Not connected to a computer', `To translate, connect to your computer below. ${noComputer}`);
+    }
   }
 
   function setStatus(kind, title, detail) {
@@ -547,9 +732,21 @@
 
   function showAdded(info) {
     el.added.hidden = !info;
+    const wasPair = pairLoaded;
+    pairLoaded = Boolean(info && info.pair);
+    if (wasPair !== pairLoaded) renderPower(translator);
     if (!info) return;
-    el.addedText.textContent = `Using added subtitles: ${info.name}`;
-    el.addedOffset.textContent = `${info.offset > 0 ? '+' : info.offset < 0 ? '' : '±'}${info.offset.toFixed(1)} s`;
+    const format = (value) => `${value > 0 ? '+' : value < 0 ? '' : '±'}${value.toFixed(1)} s`;
+    if (info.pair) {
+      const names = [info.a && info.a.name, info.b && info.b.name].filter(Boolean).join(' + ');
+      el.addedText.textContent = `Using two subtitle files: ${names}`;
+      el.addedOffset.textContent = `${format(info.a ? info.a.offset : 0)} / ${format(info.b ? info.b.offset : 0)}`;
+      el.addedOffset.title = 'Top line / bottom line. Open Add subtitles… to set each line separately.';
+    } else {
+      el.addedText.textContent = `Using added subtitles: ${info.name}`;
+      el.addedOffset.textContent = format(info.offset);
+      el.addedOffset.title = '';
+    }
   }
 
   async function startPicker() {
