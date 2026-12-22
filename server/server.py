@@ -37,7 +37,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-VERSION = "0.9.1"  # keep in step with extension/manifest.json
+VERSION = "0.9.2"  # keep in step with extension/manifest.json
 
 # Windows consoles and log files may not handle every character; never crash on one.
 for _stream in (sys.stdout, sys.stderr):

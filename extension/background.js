@@ -284,6 +284,38 @@
     };
   }
 
+  /** Is the helper program from another version than the add-on, and can it update itself? */
+  function helperAge(native) {
+    const mine = API.runtime.getManifest().version;
+    const helper = native.helperVersion || native.version || '';
+    const parts = (version) => version.split('.').map(Number);
+    let order = 0;
+    for (let i = 0; i < 4 && !order; i += 1) order = (parts(helper)[i] || 0) - (parts(mine)[i] || 0);
+    return {
+      helperOutdated: Boolean(helper) && order !== 0,
+      helperNewer: Boolean(helper) && order > 0,
+      canUpdateHelper: 
+        // Helpers before 0.9.2 can't. After a failed update, offer it again.
+        Boolean(native.helperVersion) && (order < 0 || (order === 0 && (native.update || {}).state === 'failed')),
+    };
+  }
+
+  // Firefox gets new versions from GitHub by itself. Having this listener makes
+  // it wait until Firefox restarts, so an update never interrupts a video.
+  if (API.runtime.onUpdateAvailable) API.runtime.onUpdateAvailable.addListener(() => {});
+
+  /** The user pressed "Update the helper": get this add-on's version of it from GitHub. */
+  async function updateHelper() {
+    const settings = await readSettings();
+    const phone = await readPhone();
+    return nativeCommand({
+      command: 'update',
+      version: API.runtime.getManifest().version,
+      port: portFromUrl(settings.serverUrl),
+      phoneCode: phone.enabled ? phone.code : '',
+    });
+  }
+
   async function translatorStatus() {
     const settings = await readSettings();
     if (await isAndroid()) return { ...(await remoteStatus()), enabled: settings.enabled };
@@ -296,7 +328,7 @@
         ok: true,
         enabled: settings.enabled,
         nativeAvailable: true,
-        helperOutdated: native.state === 'running' && native.version !== API.runtime.getManifest().version,
+        ...helperAge(native),
       };
     }
 
@@ -830,6 +862,7 @@
     if (message.type === 'dualsubs:translate') return translate(message, sender);
     if (message.type === 'dualsubs:health') return health();
     if (message.type === 'dualsubs:start-translator') return startTranslator();
+    if (message.type === 'dualsubs:update-helper') return updateHelper();
     if (message.type === 'dualsubs:stop-translator') return stopTranslator();
     if (message.type === 'dualsubs:translator-status') return translatorStatus();
     if (message.type === 'dualsubs:packs') return packs(message);

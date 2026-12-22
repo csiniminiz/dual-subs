@@ -31,7 +31,7 @@ from typing import List, Optional
 HERE = Path(__file__).resolve().parent
 EXTENSION_ID = "dual-subs@local"
 HOST_NAME = "dual_subs_translator"
-FILES = ["server.py", "native_host.py", "native_host.sh", "native_host.bat", "requirements-argos.txt"]
+FILES = ["server.py", "native_host.py", "native_host.sh", "native_host.bat", "updater.py", "requirements-argos.txt"]
 SYSTEM = platform.system()  # "Darwin", "Windows", "Linux"
 
 # Windows consoles and log files may not handle every character; never crash on one.
@@ -311,6 +311,8 @@ def main() -> int:
     else:
         step(4, total, "Skipping language packs.")
 
+    if "DUALSUBS_UPDATER" not in os.environ:  # updater.py keeps its own notes
+        (runtime / "update.json").unlink(missing_ok=True)
     say()
     say("  All done!")
     say()

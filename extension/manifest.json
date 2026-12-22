@@ -2,7 +2,7 @@
   "manifest_version": 2,
   "name": "Dual Subtitles",
   "short_name": "Dual Subs",
-  "version": "0.9.1",
+  "version": "0.9.2",
   "description": "Shows subtitles in two languages at once (any two of 26 languages), translated by a small program on your own computer. Nothing is sent to the cloud.",
   "permissions": [
     "storage",
@@ -64,6 +64,7 @@
     "gecko": {
       "id": "dual-subs@local",
       "strict_min_version": "115.0",
+      "update_url": "https://github.com/csiniminiz/dual-subs/releases/latest/download/updates.json",
       "data_collection_permissions": {
         "required": [
           "none"

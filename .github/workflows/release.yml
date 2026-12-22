@@ -1,0 +1,33 @@
+# Runs by itself when a release is published: checks it, then adds updates.json
+# so that Firefox updates Dual Subs for everyone who has it installed.
+name: Tell Firefox about the new version
+
+on:
+  release:
+    types: [published, edited]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release to check again (for example v0.9.2)
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  updates:
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ github.event.release.tag_name || inputs.tag }}
+      - name: Check the release
+        run: |
+          mkdir -p "$RUNNER_TEMP/xpi"
+          gh release download "$TAG" --pattern '*.xpi' --dir "$RUNNER_TEMP/xpi" || true
+          python3 .github/make_updates.py "$TAG" "$GITHUB_REPOSITORY" "$RUNNER_TEMP/xpi"
+      - name: Add updates.json to the release
+        run: gh release upload "$TAG" updates.json --clobber

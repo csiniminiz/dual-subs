@@ -15,6 +15,8 @@
     toggle: $('translator-toggle'),
     setupNeeded: $('setup-needed'),
     setupText: $('setup-text'),
+    updateHelper: $('update-helper'),
+    setupLink: $('setup-link'),
     langA: $('lang-a'),
     langB: $('lang-b'),
     swap: $('swap'),
@@ -308,6 +310,13 @@
 
   function bindEvents() {
     el.toggle.addEventListener('click', toggleTranslator);
+    el.updateHelper.addEventListener('click', async () => {
+      el.updateHelper.disabled = true;
+      const reply = await API.runtime.sendMessage({ type: 'dualsubs:update-helper' }).catch(() => null);
+      el.updateHelper.disabled = false;
+      await refreshStatus();
+      if (!reply || !reply.ok) el.setupText.textContent = (reply && reply.error) || 'The update could not start. Try again.';
+    });
     el.remoteConnect.addEventListener('click', connectRemote);
     el.remoteCode.addEventListener('keydown', (event) => {
       if (event.key === 'Enter') connectRemote();
@@ -562,11 +571,25 @@
     else if (running) el.toggle.textContent = 'Show dual subtitles';
     else el.toggle.textContent = 'Start';
 
-    const outdated = running && !engineMissing && status.helperOutdated === true;
-    const needsSetup = (nativeMissing && !running) || engineMissing || outdated;
+    const update = status.update || {};
+    const updating = update.state === 'running';
+    const outdated = !changing && (status.canUpdateHelper === true || (!engineMissing && status.helperOutdated === true));
+    const needsSetup = updating || (nativeMissing && !running) || engineMissing || outdated;
     el.setupNeeded.hidden = !needsSetup;
-    if (outdated) {
-      el.setupText.textContent = 'The helper program is from another version. Run the newest installer once, then restart Firefox.';
+    el.updateHelper.hidden = updating || !(outdated && status.canUpdateHelper);
+    el.setupLink.hidden = updating || !el.updateHelper.hidden || (outdated && status.helperNewer === true);
+    if (updating) {
+      el.toggle.disabled = true;
+      el.setupText.textContent = 'Updating the helper program… This takes about a minute. You can close this panel.';
+    } else if (outdated && status.canUpdateHelper) {
+      el.setupText.textContent =
+        update.state === 'failed'
+          ? `The update didn't work. ${update.error}`
+          : 'Dual Subs was updated. Its helper program needs the update too. This downloads it from GitHub.';
+    } else if (outdated && status.helperNewer) {
+      el.setupText.textContent = 'The helper program is newer than this add-on. Install the newest add-on file from GitHub.';
+    } else if (outdated) {
+      el.setupText.textContent = 'The helper program is from another version. Download the newest version and run its installer once.';
     } else if (engineMissing) {
       el.setupText.textContent = 'Running the installer again usually fixes this. Then restart Firefox.';
     } else if (nativeMissing) {
@@ -575,7 +598,7 @@
 
     el.serverUrl.disabled = running || changing;
 
-    if (changing && !busy) refreshTimer = setTimeout(refreshStatus, 1500);
+    if ((changing || updating) && !busy) refreshTimer = setTimeout(refreshStatus, 1500);
   }
 
   /** Firefox for Android: the translator lives on the user's computer. */

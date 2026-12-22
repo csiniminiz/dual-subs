@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import signal
 import socket
 import struct
@@ -29,6 +30,8 @@ BASE = Path(__file__).resolve().parent
 SERVER = BASE / "server.py"
 PID_FILE = BASE / "server.pid"
 LOG_FILE = BASE / "server.log"
+UPDATE_FILE = BASE / "update.json"
+VERSION_PATTERN = r"\d{1,4}(\.\d{1,4}){1,3}"
 
 
 def read_message() -> Optional[Dict[str, Any]]:
@@ -67,6 +70,58 @@ def read_pid() -> Optional[int]:
         return int(PID_FILE.read_text(encoding="utf-8").strip())
     except Exception:
         return None
+
+
+def helper_version(path: Optional[Path] = None) -> str:
+    try:
+        text = (path or SERVER).read_text(encoding="utf-8")
+    except OSError:
+        return ""
+    match = re.search(r'^VERSION = "([^"]+)"', text, re.M)
+    return match.group(1) if match else ""
+
+
+def version_key(version: str) -> tuple:
+    numbers = [int(part) for part in version.split(".")]
+    return tuple(numbers + [0] * (4 - len(numbers)))
+
+
+def update_state() -> Dict[str, Any]:
+    """The last helper update: {} or {state: running/done/failed, version, error}."""
+    try:
+        data = json.loads(UPDATE_FILE.read_text(encoding="utf-8"))
+        if data["state"] == "running" and (
+            time.time() - data["at"] > (1800 if data["pid"] else 20) or (data["pid"] and not pid_alive(int(data["pid"])))
+        ):
+            data = {**data, "state": "failed", "error": "The update was interrupted. Try again."}
+        return {key: data.get(key, "") for key in ("state", "version", "error")}
+    except Exception:
+        return {}
+
+
+def start_update(version: str, port: int, phone_code: str) -> Dict[str, Any]:
+    if not re.fullmatch(VERSION_PATTERN, version):
+        return {"ok": False, "error": "That is not a version number."}
+    if update_state().get("state") == "running":
+        return {"ok": True, "update": update_state()}
+    current = helper_version()
+    retry = version == current and update_state().get("state") == "failed"
+    if current and version_key(version) <= version_key(current) and not retry:
+        return {"ok": False, "error": f"The helper program is already version {current}."}
+    env = {**os.environ, "DUALSUBS_PHONE_CODE": phone_code, "PYTHONIOENCODING": "utf-8"}
+
+    def save(state: str, error: str = "") -> None:
+        UPDATE_FILE.write_text(
+            json.dumps({"state": state, "version": version, "error": error, "pid": 0, "at": time.time()}), encoding="utf-8"
+        )
+
+    try:
+        save("running")  # updater.py takes over this file as soon as it runs
+        with open(BASE / "update.log", "wb", buffering=0) as log:
+            spawn_detached([sys.executable, str(BASE / "updater.py"), version, str(port)], env, log)
+    except Exception as exc:
+        save("failed", f"Could not start the update: {exc}")
+    return {"ok": True, "update": update_state()}
 
 
 def remove_pid() -> None:
@@ -148,6 +203,31 @@ def log_tail(lines: int = 8) -> str:
         return ""
 
 
+def spawn_detached(command: list, env: Dict[str, str], log: Any) -> "subprocess.Popen[bytes]":
+    """Start a program that keeps running after this helper has exited."""
+    kwargs: Dict[str, Any] = {
+        "cwd": str(BASE),
+        "env": env,
+        "stdin": subprocess.DEVNULL,
+        "stdout": log,
+        "stderr": subprocess.STDOUT,
+        "close_fds": True,
+    }
+    if os.name != "nt":
+        return subprocess.Popen(command, start_new_session=True, **kwargs)
+    # Firefox runs this helper inside a Windows "job" that is closed when the
+    # helper exits. CREATE_BREAKAWAY_FROM_JOB keeps the program running after
+    # that; CREATE_NO_WINDOW avoids a console window.
+    flags = subprocess.CREATE_NEW_PROCESS_GROUP | getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
+    try:
+        return subprocess.Popen(
+            command, creationflags=flags | getattr(subprocess, "CREATE_BREAKAWAY_FROM_JOB", 0x01000000), **kwargs
+        )
+    except PermissionError:
+        # Breaking away from the job is not allowed here; start normally.
+        return subprocess.Popen(command, creationflags=flags, **kwargs)
+
+
 def start_server(port: int, phone_code: str = "") -> Dict[str, Any]:
     existing = health(port)
     wants_phone = bool(phone_code)
@@ -185,32 +265,8 @@ def start_server(port: int, phone_code: str = "") -> Dict[str, Any]:
     if wants_phone:
         command.append("--phone")
         env["DUALSUBS_PHONE_CODE"] = phone_code  # not on the command line, so other users can't see it
-    kwargs: Dict[str, Any] = {
-        "cwd": str(BASE),
-        "env": env,
-        "stdin": subprocess.DEVNULL,
-        "stdout": log,
-        "stderr": subprocess.STDOUT,
-        "close_fds": True,
-    }
-    if os.name == "nt":
-        # Firefox runs this helper inside a Windows "job" that is closed when
-        # the helper exits. CREATE_BREAKAWAY_FROM_JOB keeps the translator
-        # running after that; CREATE_NO_WINDOW avoids a console window.
-        base_flags = subprocess.CREATE_NEW_PROCESS_GROUP | getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
-        kwargs["creationflags"] = base_flags | getattr(subprocess, "CREATE_BREAKAWAY_FROM_JOB", 0x01000000)
-    else:
-        kwargs["start_new_session"] = True
-
     try:
-        try:
-            process = subprocess.Popen(command, **kwargs)
-        except PermissionError:
-            if os.name != "nt":
-                raise
-            # Breaking away from the job is not allowed here; start normally.
-            kwargs["creationflags"] = base_flags
-            process = subprocess.Popen(command, **kwargs)
+        process = spawn_detached(command, env, log)
     except Exception as exc:
         log.close()
         return {"ok": False, "state": "error", "error": f"Could not start translator: {exc}"}
@@ -336,15 +392,20 @@ def dispatch(message: Dict[str, Any]) -> Dict[str, Any]:
     if port < 1 or port > 65535:
         port = 8766
 
+    phone_code = str(message.get("phoneCode") or "").strip()[:32]
+    if not all(ch.isalnum() or ch == "-" for ch in phone_code):
+        phone_code = ""
+
     if command == "start":
-        phone_code = str(message.get("phoneCode") or "").strip()
-        if phone_code and not all(ch.isalnum() or ch == "-" for ch in phone_code):
-            phone_code = ""
-        return start_server(port, phone_code[:32])
+        if update_state().get("state") == "running":
+            return {"ok": False, "state": "error", "error": "The helper program is being updated. Try again in a minute."}
+        return start_server(port, phone_code)
+    if command == "update":
+        return start_update(str(message.get("version") or ""), port, phone_code)
     if command == "stop":
         return stop_server()
     if command == "status":
-        return status(port)
+        return {**status(port), "helperVersion": helper_version(), "update": update_state()}
     return {"ok": False, "state": "error", "error": f"Unknown command: {command}"}
 
 

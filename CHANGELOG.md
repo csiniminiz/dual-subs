@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.2
+
+- **Automatic updates:** Firefox now finds new versions of Dual Subs on GitHub by itself and installs them the next time it restarts.
+- **"Update the helper" button:** when the add-on was updated, the panel offers to update the helper program too, with one click. No need to download and run the installer again.
+- This version still has to be installed by hand once: the add-on file and the installer.
+
 ## 0.9.1
 
 - **opensubtitles.org without an account:** "Add subtitles…" now opens the opensubtitles.org results for your movie and language in a new tab. Download there, then drop the file into Dual Subs. No API key needed.

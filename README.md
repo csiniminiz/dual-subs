@@ -124,11 +124,17 @@ To **translate** on the phone, phone and computer must be on the same WiFi, and 
 
 ---
 
+## Updates
+
+From version 0.9.2 on, Firefox finds new versions on GitHub by itself and installs them when it restarts. If the panel then shows **Update the helper**, press it once: Dual Subs downloads the matching helper program from GitHub and installs it (about a minute). To check right away, open `about:addons`, click the gear and choose **Check for Updates**.
+
+---
+
 ## Privacy
 
 - Subtitle text goes from the web page to the helper program on **your own computer** (`127.0.0.1`), and nowhere else.
 - Other websites can't use the helper. It only answers the Dual Subs add-on, and, only if you turn on **Use on your phone**, your own phone on the same WiFi with the pairing code.
-- The only internet use is the one-time download of the translation engine and language packs, and, only if you use **Add subtitles**, the name you search for and the files you pick on opensubtitles.org or opensubtitles.com (for the built-in search, Firefox first asks you to allow access to opensubtitles.com). Your OpenSubtitles key is stored only on your device.
+- The only internet use is: the one-time download of the translation engine and language packs; Firefox checking GitHub for a new version of Dual Subs; the helper update from GitHub, only when you press **Update the helper**; and, only if you use **Add subtitles**, the name you search for and the files you pick on opensubtitles.org or opensubtitles.com (for the built-in search, Firefox first asks you to allow access to opensubtitles.com). Your OpenSubtitles key is stored only on your device.
 - Dual Subs stores your settings, plus the subtitle box you pointed at for each site. It never stores subtitle text.
 
 ---
